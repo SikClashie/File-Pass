@@ -1,0 +1,44 @@
+'use strict';
+// Alle Texte der Oberfläche. Schlüssel ist der deutsche Text, {0} und {1} sind Platzhalter: [englisch, japanisch]
+const TEXTE = {
+  'ZURÜCK': ['BACK', '戻る'], 'NEUER ORDNER': ['NEW FOLDER', '新規フォルダー'], 'Neuer Ordner': ['New folder', '新しいフォルダー'], 'SUCHE': ['SEARCH', '検索'],
+  'NACH NAME': ['BY NAME', '名前順'], 'NACH DATUM': ['BY DATE', '日付順'], 'NACH GRÖSSE': ['BY SIZE', 'サイズ順'], 'NAME': ['NAME', '名前'], 'GRÖSSE': ['SIZE', 'サイズ'], 'GEÄNDERT': ['MODIFIED', '更新日時'],
+  'ALS LISTE': ['AS LIST', 'リスト表示'], 'ALS GEFLECHT': ['AS TREE', 'ツリー表示'], 'EXPLORER': ['EXPLORER', 'エクスプローラー'], 'EINSTELLUNGEN': ['SETTINGS', '設定'],
+  'HIERHER KOPIEREN': ['COPY HERE', 'ここにコピー'], 'HIERHER VERSCHIEBEN': ['MOVE HERE', 'ここに移動'], 'ZWISCHENABLAGE  {0}': ['CLIPBOARD  {0}', 'クリップボード  {0}'], 'LEEREN': ['CLEAR', 'クリア'],
+  'ORDNER': ['FOLDERS', 'フォルダー'], 'DATEIEN': ['FILES', 'ファイル'], 'UMFANG': ['SIZE', 'サイズ'], 'LAUFWERKE': ['DRIVES', 'ドライブ'], 'ÄSTE': ['BRANCHES', '枝'], 'TIEFE': ['DEPTH', '深さ'], 'PFAD': ['PATH', 'パス'],
+  '{0} ORDNER   {1} DATEIEN': ['FOLDERS {0}   FILES {1}', 'フォルダー {0}   ファイル {1}'], '{0} ORDNER': ['FOLDERS {0}', 'フォルダー {0}'], '{0} DATEIEN': ['FILES {0}', 'ファイル {0}'], '… und {0} weitere': ['… and {0} more', '… 他 {0} 件'],
+  'BILDER': ['PICTURES', '画像'], 'VIDEOS': ['VIDEOS', 'ビデオ'], 'MUSIK': ['MUSIC', 'ミュージック'], 'PROGRAMME': ['PROGRAMS', 'プログラム'], 'DOKUMENTE': ['DOCUMENTS', 'ドキュメント'], 'ANDERES': ['OTHER', 'その他'], 'DESKTOP': ['DESKTOP', 'デスクトップ'], 'DOWNLOADS': ['DOWNLOADS', 'ダウンロード'], 'ZULETZT': ['RECENT', '最近使用'], 'LAUFWERK': ['DRIVE', 'ドライブ'], 'BIS {0}': ['UP TO {0}', '{0} まで'],
+  'NICHTS GEFUNDEN': ['NOTHING FOUND', '見つかりません'], 'LEER': ['EMPTY', '空'], '(LEER)': ['(EMPTY)', '（空）'],
+  'FILE DATA': ['FILE DATA', 'FILE DATA'], 'DIRECTORY': ['DIRECTORY', 'DIRECTORY'], 'EXTRACTED FILE': ['EXTRACTED FILE', 'EXTRACTED FILE'], 'EIN ORDNER': ['FOLDER', 'フォルダー'], 'OHNE ENDUNG': ['NO EXTENSION', '拡張子なし'], '{0} % DES ORDNERS': ['{0}% OF FOLDER', 'フォルダーの {0}%'],
+  'AUSWAHL': ['SELECTION', '選択'], '{0} OBJEKT': ['{0} ITEM', '{0} 項目'], '{0} OBJEKTE': ['{0} ITEMS', '{0} 項目'],
+  'ÖFFNEN': ['OPEN', '開く'], 'IN NEUEM TAB': ['IN NEW TAB', '新しいタブで開く'], 'KOPIEREN': ['COPY', 'コピー'], 'VERSCHIEBEN': ['MOVE', '移動'], 'UMBENENNEN': ['RENAME', '名前の変更'], 'LÖSCHEN': ['DELETE', '削除'], 'AUFHEBEN': ['DESELECT', '選択解除'], 'ABBRECHEN': ['CANCEL', 'キャンセル'], 'BEHALTEN': ['KEEP', '残す'], 'OK': ['OK', 'OK'], 'FERTIG': ['DONE', '完了'], 'ZURÜCKHOLEN': ['RESTORE', '元に戻す'],
+  'ÜBERTRAGEN': ['TRANSFER', '転送'], 'nach {0}': ['to {0}', '宛先: {0}'], 'LÖSCHEN  /  NUR VORFÜHRUNG': ['DELETE  /  DEMO ONLY', '削除  /  デモのみ'],
+  'Verschwindet nur aus dieser Ansicht. Auf der Platte bleibt alles, wie es ist.': ['Only disappears from this view. Nothing changes on the disk.', 'この画面から消えるだけです。ディスク上のファイルはそのまま残ります。'],
+  '{0} ausgeblendet, nichts wurde gelöscht.': ['{0} hidden, nothing was deleted.', '{0} 件を非表示にしました。削除はしていません。'], 'Abgebrochen. Fertige Kopien bleiben liegen.': ['Cancelled. Finished copies are kept.', 'キャンセルしました。完了したコピーは残ります。'],
+  '{0} Objekt kopiert': ['{0} item copied', '{0} 項目をコピーしました'], '{0} Objekte kopiert': ['{0} items copied', '{0} 項目をコピーしました'], '{0} Objekt verschoben': ['{0} item moved', '{0} 項目を移動しました'], '{0} Objekte verschoben': ['{0} items moved', '{0} 項目を移動しました'], ', {0} Verknüpfungen übersprungen': [', {0} links skipped', '、リンク {0} 件をスキップ'],
+  '+ MERKEN': ['+ PIN', '+ ピン留め'], 'Diesen Ordner hier ablegen': ['Keep this folder here', 'このフォルダーをここに置く'], 'Liegt schon unten rechts.': ['Already at the bottom right.', 'すでに右下にあります。'], 'Diesen Ordner gibt es hier nicht mehr.': ['This folder no longer exists here.', 'このフォルダーはもうありません。'],
+  'ANSICHT': ['APPEARANCE', '外観'], 'Farben der Oberfläche': ['Interface colours', '画面の配色'], 'HELL': ['LIGHT', 'ライト'], 'DUNKEL': ['DARK', 'ダーク'], 'WIE WINDOWS': ['SAME AS WINDOWS', 'Windows に合わせる'], 'SPRACHE': ['LANGUAGE', '言語'], 'Language, 言語': ['Sprache, 言語', 'Sprache, Language'], 'DEUTSCH': ['DEUTSCH', 'DEUTSCH'], 'ENGLISH': ['ENGLISH', 'ENGLISH'], '日本語': ['日本語', '日本語'],
+  'VERSTECKTE ORDNER UND DATEIEN': ['HIDDEN FOLDERS AND FILES', '隠しフォルダーと隠しファイル'], 'Erscheinen blass zwischen den anderen': ['Shown faded among the others', '薄い色で表示します'], 'AUS': ['OFF', 'オフ'], 'AN': ['ON', 'オン'],
+  'Mausrad vergrößert, Ziehen verschiebt, Doppelklick füllt den Schirm': ['Scroll to zoom, drag to pan, double-click for full screen', 'ホイールで拡大、ドラッグで移動、ダブルクリックで全画面'],
+  'Abspielen': ['Play', '再生'], 'Anhalten': ['Pause', '一時停止'], 'Ton aus': ['Mute', 'ミュート'], 'Ton an': ['Unmute', 'ミュート解除'], 'Position': ['Position', '再生位置'], 'Lautstärke': ['Volume', '音量'], 'Vollbild': ['Full screen', '全画面表示'],
+  'Dieses Format spielt die Vorschau nicht ab. Mit ÖFFNEN startet dein eigenes Programm.': ['The preview cannot play this format. OPEN starts your own program.', 'この形式はプレビューで再生できません。「開く」で既定のアプリを起動します。'],
+  'Astgeflecht der Ordner': ['Tree of folders', 'フォルダーのツリー'], 'Tabs und Pfad': ['Tabs and path', 'タブとパス'], 'Vorheriger Tab': ['Previous tab', '前のタブ'], 'Nächster Tab': ['Next tab', '次のタブ'], 'Tab schließen (Strg+W)': ['Close tab (Ctrl+W)', 'タブを閉じる (Ctrl+W)'], 'Tab schließen': ['Close tab', 'タブを閉じる'], 'Neuer Tab (Strg+T)': ['New tab (Ctrl+T)', '新しいタブ (Ctrl+T)'], 'Neuer Tab': ['New tab', '新しいタブ'], 'Suchen (Strg+F)': ['Search (Ctrl+F)', '検索 (Ctrl+F)'], 'Suche leeren': ['Clear search', '検索をクリア'], 'Einstellungen (Strg+,)': ['Settings (Ctrl+,)', '設定 (Ctrl+,)'], 'Schließen': ['Close', '閉じる'], '{0} TREFFER': ['RESULTS {0}', '検索結果 {0}'], 'In den Unterordnern nichts gefunden.': ['Nothing found in the subfolders.', 'サブフォルダーには見つかりませんでした。'],
+  'WEITERE': ['MORE', 'その他'], 'LÄUFT WEITER': ['NOW PLAYING', '再生中'], 'LÄUFT': ['RUNNING', '検索中'], 'ALLE LAUFWERKE': ['ALL DRIVES', 'すべてのドライブ'], '{0} ORDNER GEPRÜFT': ['{0} FOLDERS SCANNED', '{0} フォルダーを確認'],
+  'KAFFEE SPENDIEREN': ['BUY ME A COFFEE', 'コーヒーをおごる'],
+  'DOPPELKLICK': ['DOUBLE-CLICK', 'ダブルクリック'], 'ABSPIELEN': ['PLAY HERE', 'ここで再生'], 'Auf Lieder und Videos: hier abspielen oder mit dem Windows-Programm öffnen': ['On music and videos: play here or open in the Windows app', '音楽とビデオ：ここで再生、またはWindowsのアプリで開く'],
+  'TONBILD': ['SOUND DISPLAY', 'サウンド表示'], 'Beim Abspielen von Ton und Video': ['While audio or video is playing', '音声やビデオの再生中に表示'], 'RAHMEN': ['FRAME', 'フレーム'], 'SCOPE': ['SCOPE', 'スコープ'], 'BEIDES': ['BOTH', '両方'], 'Gemerkte Ordner': ['Pinned folders', 'ピン留めしたフォルダー'],
+  // meldungen aus dem hauptprozess
+  'dieser name geht unter windows nicht.': ['Windows does not allow this name.', 'この名前は Windows では使えません。'], 'es läuft schon ein kopiervorgang.': ['A copy is already running.', 'すでにコピーを実行中です。'], 'ein ordner passt nicht in sich selbst.': ['A folder cannot go into itself.', 'フォルダーをそれ自身の中には入れられません。'], 'verschieben geht nur innerhalb eines laufwerks.': ['Moving only works within one drive.', '移動は同じドライブ内でのみ可能です。'], 'den namen gibt es schon.': ['This name already exists.', 'その名前はすでに存在します。'],
+  'windows verweigert den zugriff.': ['Windows denies access.', 'Windows がアクセスを拒否しました。'], 'das gibt es nicht mehr.': ['This no longer exists.', 'もう存在しません。'], 'die datei ist gerade in benutzung.': ['The file is in use.', 'ファイルは使用中です。'], 'das laufwerk ist voll.': ['The drive is full.', 'ドライブの空き容量がありません。'],
+};
+let LANG = 'de', LOC = 'de-DE';
+const missed = new Set(); // für den test: texte ohne übersetzung
+function T(s, ...v) {
+  const q = TEXTE[s]; if (!q) missed.add(s); if (LANG === 'de' && s === 'EIN ORDNER') return 'ORDNER'; // auf englisch und japanisch ist die einzahl ein eigenes wort
+  if (q && LANG !== 'de') s = q[LANG === 'en' ? 0 : 1];
+  return v.length ? s.replace(/\{(\d)\}/g, (_, i) => v[i]) : s;
+}
+function tongue(choice) { // WIE WINDOWS oder feste wahl
+  const sys = navigator.language; LANG = { DEUTSCH: 'de', ENGLISH: 'en', '日本語': 'ja' }[choice] || (/^de/.test(sys) ? 'de' : /^ja/.test(sys) ? 'ja' : 'en');
+  LOC = LANG === 'de' ? 'de-DE' : LANG === 'ja' ? 'ja-JP' : /^en/.test(sys) ? sys : 'en-GB'; document.documentElement.lang = LANG;
+}
