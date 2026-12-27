@@ -9,6 +9,7 @@ const { execFile } = require('child_process');
 const os = require('os');
 const crypto = require('crypto');
 const { pathToFileURL, fileURLToPath } = require('url');
+const system = require('./system.js');
 
 // läuft auf windows und linux. alles, was nur eines der beiden kennt, hängt an WIN
 const WIN = process.platform === 'win32';
@@ -97,9 +98,9 @@ async function linuxDrives() {
   let mounts = ''; try { mounts = await fsp.readFile('/proc/self/mounts', 'utf8'); } catch {}
   const seen = new Set(), found = [];
   for (const l of mounts.split('\n')) {
-    const [dev, mp0] = l.split(' '); if (!mp0) continue; const mp = unOctal(mp0);
+    const [dev, mp0, type] = l.split(' '); if (!mp0) continue; const mp = unOctal(mp0);
     if (seen.has(mp) || (mp !== '/' && !/^\/(media|mnt|run\/media)\//.test(mp))) continue;
-    seen.add(mp); found.push({ dev: unOctal(dev), mp });
+    seen.add(mp); found.push({ dev: unOctal(dev), mp, net: /^(cifs|smb3|smbfs|nfs4?|fuse\.sshfs)$/.test(type) });
   }
   const [lab, stats] = await Promise.all([
     timeout(diskLabels(), 2500, {}),
@@ -108,7 +109,7 @@ async function linuxDrives() {
   return (await Promise.all(found.map(async (f, i) => {
     const s = stats[i]; if (!s || !s.blocks) return null;
     const dev = await fsp.realpath(f.dev).catch(() => f.dev);
-    return { letter: f.mp === '/' ? '/' : path.basename(f.mp), path: f.mp, total: s.blocks * s.bsize, free: s.bavail * s.bsize, label: lab[dev] || (f.mp === '/' ? '' : path.basename(f.mp)) };
+    return { ...(f.net && { net: f.dev.replace(/^(?:[^@/]*@)?([^:/]+):\/*/, '//$1/') }), letter: f.mp === '/' ? '/' : path.basename(f.mp), path: f.mp, total: s.blocks * s.bsize, free: s.bavail * s.bsize, label: lab[dev] || (f.mp === '/' ? '' : path.basename(f.mp)) };
   }))).filter(Boolean);
 }
 
@@ -118,8 +119,9 @@ async function drives() {
   const [lab, stats] = await Promise.all([
     timeout(labels(), 2500, {}),
     Promise.all(letters.map(async l => {
-      const s = await timeout(fsp.statfs(l + ':\\'), 1800, null);
-      return s && s.blocks ? { letter: l + ':', path: l + ':\\', total: s.blocks * s.bsize, free: s.bavail * s.bsize } : null;
+      const s = await timeout(fsp.statfs(l + ':\\'), 1800, null); if (!s || !s.blocks) return null;
+      const real = await timeout(fsp.realpath(l + ':\\'), 1800, ''); // bei netzlaufwerken kommt \\rechner\freigabe zurück
+      return { ...(real.startsWith('\\\\') && { net: real }), letter: l + ':', path: l + ':\\', total: s.blocks * s.bsize, free: s.bavail * s.bsize };
     })),
   ]);
   return stats.filter(Boolean).map(d => ({ ...d, label: lab[d.letter] || '' }));
@@ -497,6 +499,9 @@ handle('search', async ({ id, q, dirs, deep }) => {
   tell(true);
 });
 handle('unwatch', () => watch(null));
+handle('net', async () => system.net(await drives()));
+handle('pulse', system.pulse);
+handle('events', system.events);
 handle('text', readText);
 handle('drop', drop);
 handle('cancel', () => { if (job) job.cancel = true; });

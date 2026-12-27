@@ -1,7 +1,7 @@
 {
   "name": "file-pass",
   "productName": "File-Pass",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "A file manager for Windows and Linux that draws folders as a growing tree of branches",
   "main": "src/main.js",
   "private": true,

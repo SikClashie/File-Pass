@@ -23,6 +23,14 @@ button, input { font: inherit; font-stretch: inherit; color: inherit; background
 #meters i { position: absolute; right: 34px; top: 19px; height: 9px; background: var(--blue); transition: width .9s var(--out); }
 #meters div::after { content: ""; position: absolute; right: 8px; top: 8px; width: 17px; height: 17px; border: 3px solid var(--ink); border-radius: 50%; }
 
+/* schalter der ebenen: zwei platten übereinander, die türkise ist die, auf der man steht */
+#ebene { position: absolute; left: 22px; top: 180px; height: 40px; padding: 0 12px 0 48px; text-align: left; transition: opacity .3s; } #ebene.weg { opacity: 0; pointer-events: none; }
+#ebene svg { position: absolute; left: 0; top: -1px; width: 40px; height: 40px; overflow: visible; } #ebene path { fill: rgb(var(--tafel)); stroke: var(--ink); stroke-width: 1.8; stroke-linejoin: round; transition: transform .5s var(--out), fill .3s; }
+#ebene path:nth-child(2) { fill: var(--cy); } #ebene.tief path:nth-child(2) { fill: rgb(var(--tafel)); fill-opacity: .55; transform: translateY(-3px); } #ebene.tief path:nth-child(1) { fill: var(--cy); }
+#ebene:hover path:nth-child(1), #ebene:focus-visible path:nth-child(1) { transform: translateY(4px); } #ebene:hover path:nth-child(2), #ebene:focus-visible path:nth-child(2) { transform: translateY(-6px); }
+#ebene small { display: block; margin-top: 3px; font-size: 10px; line-height: 14px; font-weight: 600; letter-spacing: .12em; opacity: .62; } #ebene b { display: block; font-size: 14px; line-height: 18px; font-weight: 700; letter-spacing: .06em; white-space: nowrap; }
+#ebene:hover b, #ebene:focus-visible b { background: var(--cy); color: var(--on); box-shadow: 0 0 0 2px var(--cy); }
+
 /* schilder */
 #trail { position: absolute; inset: 0 0 auto 0; height: 0; }
 .pfad { position: absolute; left: 0; top: 0; filter: drop-shadow(5px 6px 2px var(--shade)); }

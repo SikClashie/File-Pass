@@ -23,6 +23,8 @@ Get the zip from [Releases](https://github.com/SikClashie/File-Pass/releases), e
 - **Enhance:** scroll into a preview image and it breaks into blocks, gets scanned and comes back sharp.
 - **Music and video:** built-in player with waveform seeking and a live spectrum or oscilloscope. Playback continues while you browse.
 - **Search:** filters the open folder instantly and searches all subfolders, or every drive from HOME.
+- **Network layer:** network drives, hosts and their shares live on a second layer behind your local drives. It shows faintly in the background; click it, use the layer switch or press Ctrl+E to dive in. Not available on Android.
+- **Data stream:** CPU, memory, network traffic and the system event log scroll quietly in the background. All values are real, and it can be turned off in the settings. Not available on Android.
 - **Tabs and pinned folders**
 - **Light and dark mode**
 - **English, German and Japanese**
@@ -31,7 +33,7 @@ Get the zip from [Releases](https://github.com/SikClashie/File-Pass/releases), e
 
 - **Delete is only a demo for now.** Entries disappear from the view, nothing is removed from disk.
 - Copy, move and rename never overwrite anything.
-- File-Pass sends nothing over the network. The coffee cup in the settings opens a Ko-fi page in your browser, and only when you click it.
+- File-Pass sends nothing to the internet. On your local network it only asks hosts it finds there, or that your network drives point to, for their shares and response time. System values and events are only displayed, never stored or sent. The coffee cup in the settings opens a Ko-fi page in your browser, and only when you click it.
 - Settings and recently opened files are stored in `%APPDATA%\File-Pass\einstellungen.json` on Windows and in `~/.config/File-Pass/einstellungen.json` on Linux.
 
 ## Controls
@@ -56,6 +58,7 @@ Get the zip from [Releases](https://github.com/SikClashie/File-Pass/releases), e
 | Just type, Ctrl+F | Search |
 | Ctrl+C, Ctrl+V | Copy, paste |
 | Arrow keys, Enter | Navigate |
+| Ctrl+E, click the faint tree in the background | Switch between local and network layer |
 | Ctrl+, | Settings |
 | Esc, Backspace, mouse back button | Back |
 
@@ -64,6 +67,7 @@ Get the zip from [Releases](https://github.com/SikClashie/File-Pass/releases), e
 File-Pass also runs on Linux (tested target: x64 with GNOME). The differences:
 
 - **Drives** are `/` and everything mounted under `/media`, `/run/media` and `/mnt`.
+- **Network drives** are mounted SMB, NFS and SSHFS shares. This part and the data stream have not been tested on Linux yet.
 - **Hidden** means names starting with a dot.
 - **Recent files** come from `~/.local/share/recently-used.xbel`, which most desktop programs share.
 - **Thumbnails** come from the system thumbnail cache and the installed thumbnailers (`/usr/share/thumbnailers`), the same ones your file manager uses. Without a thumbnailer only JPG and PNG get a thumbnail.
@@ -154,6 +158,8 @@ npm start
 |---|---|
 | `src/main.js` | File access |
 | `src/app.js` | Tree, panels and input |
+| `src/ebenen.js` | Network layer and data stream |
+| `src/system.js` | Hosts, shares, system values, event log |
 | `src/akten.js`, `src/akten-worker.js` | Document previews |
 | `src/style.css` | Panels and frame |
 | `src/sprache.js` | Translations |

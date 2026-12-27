@@ -96,17 +96,17 @@ const passing = i => (via && i.dir && within(via, i.path)) || path.some(n => n.i
 const itemsOf = d => (d?.items || []).filter(i => !pretend.has(i.path) && (!i.hidden || prefs.hidden || passing(i)));
 
 // ---------- knoten ----------
-const cv = $('#net'), g = cv.getContext('2d');
+const cv = $('#net'); let g = cv.getContext('2d'); // g zeigt kurz auf ein anderes blatt, wenn das geflecht für den ebenenwechsel abgelichtet wird
 const fontOf = n => n.type === 'home' ? `700 24px ${FONT}` : n.type === 'file' ? `500 13px ${FONT}` : `600 14px ${FONT}`;
 function node(type, key, label, parent, more) {
   const n = { type, key, label, parent, kids: [], ox: 0, oy: 0, tx: 0, ty: 0, x: 0, y: 0, grow: 0, start: 0, open: 0, lit: 0, dim: 0, ...more };
   return dress(n);
 }
 // eigene bezeichnungen folgen der sprache, namen von der platte nie
-const say = n => n.type === 'group' && /^(g:|zuletzt)/.test(n.key) ? T(n.label) : n.key.startsWith('ort') ? T(n.label.toUpperCase()) : n.label;
+const say = n => n.type === 'home' && n.net ? T(n.label) : n.type === 'group' && /^(g:|zuletzt)/.test(n.key) ? T(n.label) : n.key.startsWith('ort') ? T(n.label.toUpperCase()) : n.label;
 function dress(n) {
   const { type } = n; n.text = short(type === 'file' ? n.label : say(n).toUpperCase(), type === 'file' ? 26 : type === 'group' ? 40 : 24);
-  if (type === 'group') n.text += '  /  ' + n.items.length;
+  if (type === 'group') n.text += '  /  ' + n.items.length; if (type === 'host') n.text += '  /  ' + (n.ms == null ? T('OFFLINE') : n.shares.length);
   g.font = fontOf(n); n.tw = g.measureText(n.text).width; if (n.sub) { g.font = `500 11px ${FONT}`; n.sw = g.measureText(n.sub).width; }
   n.pic = type === 'file' && kind(n.item) === 'BILDER';
   return n;
@@ -244,9 +244,10 @@ async function open(n) {
   n.keep = null; n.open = 1; n.boxes = n.boxes && n.kids.length ? n.boxes : null; stretch(); aim(); hud();
   try {
     if (n.type === 'group') setKids(n, shape(n, n.items));
+    else if (n.type === 'host') { api.unwatch(); setKids(n, n.shares.map(shareSpec)); if (!n.shares.length) note('Dieser Rechner zeigt keine Freigaben.'); }
     else if (n.type === 'home') { await loadHome(); if (t !== token) return; }
     else {
-      n.wait = true; const l = await api.list(n.item.path); n.wait = false;
+      n.wait = true; const t0 = performance.now(), l = await api.list(n.item.path); n.wait = false; feed('READ', `${n.label.toUpperCase()}  DIR ${l.filter(i => i.dir).length}  FILE ${l.filter(i => !i.dir).length}  ${ms(performance.now() - t0)}`);
       if (t !== token) return; n.items = l; setKids(n, shape(n, itemsOf(n)), at >= 0);
     }
   } catch (e) { n.wait = false; if (t !== token) return; note(e.message); if (n.parent) { cutTo(path.indexOf(n.parent)); stretch(); aim(); hud(); } return; }
@@ -255,8 +256,9 @@ async function open(n) {
 function cutTo(i) { for (const n of path.splice(i + 1)) { n.kids.forEach(kill); n.kids = []; n.boxes = null; n.open = 0; n.long = 0; } }
 const back = () => { if (path.length > 1) open(path[path.length - 2]); };
 async function loadHome() {
-  const d = await api.home(), specs = [];
-  for (const x of d.drives) specs.push({ type: 'drive', key: x.path, label: x.letter, item: { name: x.letter, path: x.path, dir: true }, used: 1 - x.free / x.total, free: x.free, total: x.total, vol: x.label });
+  if (home.net) return loadNet(home); const h = home, d = await api.home(), specs = []; if (h !== home) return;
+  if (layered()) { netz.home = d.drives.filter(x => !x.net); netz.roots = [...new Set([...netz.roots, ...d.drives.filter(x => x.net).map(x => x.path)])]; } // netzlaufwerke wohnen auf der anderen ebene
+  for (const x of layered() ? netz.home : d.drives) specs.push(driveSpec(x));
   for (const p of d.pins) specs.push({ type: 'dir', key: 'pin' + p.path, label: p.name, item: p });
   for (const p of d.places) specs.push({ type: 'dir', key: 'ort' + p.path, label: p.name, item: p });
   const r = d.recent.filter(i => !pretend.has(i.path)).slice(0, 20); if (r.length) specs.push({ type: 'group', key: 'zuletzt', label: 'ZULETZT', items: r });
@@ -319,7 +321,7 @@ function fit(a, v, p = $('#panel')) {
     let k = off + Math.hypot(dx, dy) + Math.abs(sy - y - 50) * .2; if (main && held?.n === a) k += Math.min(120, Math.hypot(x - sx - held.dx, y - sy - held.dy) * .5);
     if (best && k >= best.cost) continue; const r = [x, y, x + w, y + h];
     if (hits(r, own, main ? 16 + pad * .7 : 5)) k += sheet ? 600 : 3000; for (const q of rest) if (hits(r, q, main ? 8 + pad : 0)) k += main ? 450 : q.group ? 260 : 45; // andere mappen müssen erreichbar bleiben, auch sie haben eine liste
-    if (sheet && hits(r, sheet, 6)) k += 1500; if (low && hits(r, low, 4)) k += 420; if (dock && hits(r, dock, 4)) k += 700; if (x < 190 && y < 180) k += 90; if (x + w > W - 250 && y < 128) k += 90; // anzeigen oben links möglichst frei lassen
+    if (sheet && hits(r, sheet, 6)) k += 1500; if (low && hits(r, low, 4)) k += 420; if (dock && hits(r, dock, 4)) k += 700; if (x < 190 && y < (layered() ? 226 : 180)) k += 90; if (x + w > W - 250 && y < 128) k += 90; // anzeigen oben links möglichst frei lassen
     if (!best || k < best.cost) best = { cost: k, n: a, dx: x - sx, dy: y - sy, x, y: y - pad };
   }
   return best || { cost: 1e9, n: a, dx: 40, dy: -50 };
@@ -329,7 +331,7 @@ function settle() {
   const c = cur(), a = sel || (marked.has(held?.n.item?.path) && held.n.parent === c ? held.n : c.kids.find(k => marked.has(k.item?.path))) || c;
   let v = { x: cam.tx, y: cam.ty, z: cam.tz }, side = room, best = fit(a, v); // am liebsten bleibt das bild stehen
   for (const s of a.tx < 0 ? [0, -1, 1] : [0, 1, -1]) { const q = view(s), f = fit(a, q); f.cost += s ? 130 : 60; if (f.cost < best.cost) { best = f; v = q; side = s; } }
-  held = best; turn(v, side); $('#meters').classList.toggle('weg', best.x < 200 && best.y < 176); // unter der tafel wären die anzeigen nur unruhe
+  held = best; turn(v, side); $('#meters').classList.toggle('weg', best.x < 200 && best.y < 176); $('#ebene').classList.toggle('weg', best.x < 190 && best.y < 226); // unter der tafel wären die anzeigen nur unruhe
 }
 function damp(o, k, dt) { // weiches anfahren und bremsen
   const w = 6.2, x = o[k] - o['t' + k], v = o['v' + k], e = Math.exp(-w * dt), m = (v + w * x) * dt;
@@ -357,24 +359,29 @@ function spark(x, y, r) { const R = r * 4.6; g.drawImage(GLOW, x - R, y - R, R *
 
 // ---------- hintergrund ----------
 // blasse geflechte wachsen weit hinten, stehen eine weile und ziehen sich wieder ein
-const ghosts = [];
-function ghost(age = 0) {
+const branches = [], traces = []; // traces: auf der netzebene wachsen statt zweigen eckige leiterbahnen
+function ghost(age = 0, net = false) {
   const R = Math.random, near = R() < .4, s = near ? 1.25 : .8, segs = [];
   const grow = (x, y, a, d, t, par) => { for (let i = 0, c = d ? 1 + Math.floor(R() * 3) : 3 + Math.floor(R() * 3); i < c; i++) {
-    const b = d ? a + (i - (c - 1) / 2) * .62 + (R() - .5) * .3 : a + i * 6.283 / c + (R() - .5) * .7, l = [112, 74, 46][d] * (.65 + R() * .6) * s, q = { x, y, ex: x + Math.cos(b) * l, ey: y + Math.sin(b) * l, t: t + R() * .8, d, par };
+    const b0 = d ? a + (i - (c - 1) / 2) * (net ? .8 : .62) + (R() - .5) * .3 : a + i * 6.283 / c + (R() - .5) * .7, b = net ? Math.round(b0 / .7854) * .7854 : b0, l = [112, 74, 46][d] * (.65 + R() * .6) * s, q = { x, y, ex: x + Math.cos(b) * l, ey: y + Math.sin(b) * l, t: t + R() * .8, d, par };
     segs.push(q); if (d < 2) grow(q.ex, q.ey, b, d + 1, q.t + .9, q);
   } };
   grow(0, 0, R() * 6.283, 0, 0, null);
   const way = []; for (let q = segs.filter(q => q.d === 2)[0]; q; q = q.par) way.unshift(q);
   return { x: R(), y: R(), near, segs, way, born: performance.now() - age * 1000, life: 18 + R() * 20 };
 }
-function backdrop() {
-  const W = vw(), H = vh(), M = 320, count = clamp(Math.round(W * H / 85000), 7, 22); while (ghosts.length < count) ghosts.push(ghost(4 + Math.random() * 14));
+function backdrop() { // beim ebenenwechsel fliegt der eine hintergrund vorbei, während der andere aus der tiefe kommt
+  const k = ride(), net = !!home.net; if (k >= 1) return weave(net, 1, 1);
+  const out = Math.max(0, 1 - k * 1.8), into = clamp(k * 1.8 - .5, 0, 1), e = ease(k); weave(!net, out, dive.deep ? 1 + 3 * k * k : 1 - .6 * e); weave(net, into, dive.deep ? .4 + .6 * e : 2.4 - 1.4 * e);
+}
+function weave(net, fade, zoom) {
+  if (fade <= .01) return; const ghosts = net ? traces : branches, W = vw(), H = vh(), M = 320, count = clamp(Math.round(W * H / 85000), 7, 22); while (ghosts.length < count) ghosts.push(ghost(4 + Math.random() * 14, net));
   const wrap = (v, m) => ((v % m) + m) % m;
   for (let i = 0; i < count; i++) {
-    let o = ghosts[i], age = calm ? 9 : (now - o.born) / 1000; if (age > o.life) { o = ghosts[i] = ghost(); age = 0; }
+    let o = ghosts[i], age = calm ? 9 : (now - o.born) / 1000; if (age > o.life) { o = ghosts[i] = ghost(0, net); age = 0; }
     const p = Math.min(age, (o.life - age) * 2.2), k = o.near ? .3 : .14, x = wrap(o.x * (W + M * 2) - cam.x * k, W + M * 2) - M, y = wrap(o.y * (H + M * 2) - cam.y * k, H + M * 2) - M;
-    g.globalAlpha = clamp(p / 1.5, 0, 1); g.strokeStyle = `rgba(${GHOST},${(o.near ? .13 : .075) * DEEP})`; g.fillStyle = `rgba(${GHOST},${(o.near ? .16 : .095) * DEEP})`; g.lineWidth = o.near ? .6 : .45;
+    if (zoom !== 1) { const s = o.near ? zoom ** 1.5 : zoom; g.setTransform(dpr * s, 0, 0, dpr * s, dpr * W / 2 * (1 - s), dpr * H / 2 * (1 - s)); } // nahes fliegt schneller
+    g.globalAlpha = clamp(p / 1.5, 0, 1) * fade; g.strokeStyle = `rgba(${GHOST},${(o.near ? .13 : .075) * DEEP})`; g.fillStyle = `rgba(${GHOST},${(o.near ? .16 : .095) * DEEP})`; g.lineWidth = o.near ? .6 : .45;
     const f = q => { const v = clamp((p - q.t) / .9, 0, 1); return v * (2 - v); };
     g.beginPath(); for (const q of o.segs) { const v = f(q); if (v) { g.moveTo(x + q.x, y + q.y); g.lineTo(x + q.x + (q.ex - q.x) * v, y + q.y + (q.ey - q.y) * v); } } g.stroke();
     g.beginPath(); const dot = (a, b, r) => { g.moveTo(a + r, b); g.arc(a, b, r, 0, 7); }; dot(x, y, o.near ? 4 : 2.8);
@@ -382,7 +389,7 @@ function backdrop() {
     // ab und zu läuft ein signal bis in die spitze
     const s = calm ? 9 : (age * .8 + i * 1.7) % 7, q = o.way[Math.floor(s)]; if (q && f(q) === 1) { const v = s % 1; g.globalAlpha *= .6; spark(x + q.x + (q.ex - q.x) * v, y + q.y + (q.ey - q.y) * v, o.near ? 1.7 : 1.2); }
   }
-  g.globalAlpha = 1;
+  if (zoom !== 1) g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1;
 }
 
 // ---------- zeichnen ----------
@@ -444,7 +451,8 @@ function drawNode(n) {
     g.strokeStyle = HALO; g.lineWidth = 9; g.lineJoin = 'round'; g.strokeText(n.text, x + r + 11, y + 1); g.fillStyle = INK; g.fillText(n.text, x + r + 11, y + 1); return;
   }
   const s = flip ? -1 : 1;
-  if (n.type === 'dir') { const w = n.tw + 24; plate(x + s * 12, y - 11, w, 22, lit ? CY : INK, flip, n.wipe); words(n, x + s * 12, y, lit ? ON : PAPER, flip, w, 14); }
+  if (n.type === 'host') { g.strokeStyle = lit ? CY : INK; g.lineWidth = 1.6; hexa(x, y, 11.5 * Math.min(1, n.grow * 1.4)); g.stroke(); if (n.ms == null) g.globalAlpha *= .5; }
+  if (n.type === 'dir' || n.type === 'host') { const w = n.tw + 24; plate(x + s * 12, y - 11, w, 22, lit ? CY : INK, flip, n.wipe); words(n, x + s * 12, y, lit ? ON : PAPER, flip, w, 14); }
   else if (n.type === 'group') {
     folder(flip ? x - 54 : x + 9, y - 42, 1, n.lit, INK); const w = n.tw + 26, px = x + s * 58;
     plate(px, y - 11, w, 22, CY, flip, n.wipe); words(n, px, y, ON, flip, w, 14);
@@ -466,6 +474,7 @@ function twigs(n) {
   for (const [ex, ey] of n.sprigs) { g.moveTo(x - s * 6, y); g.lineTo(x + (ex - px) * n.lit, y + ey * n.lit); } g.stroke();
   for (const [ex, ey, dir] of n.sprigs) { const qx = x + (ex - px) * n.lit, qy = y + ey * n.lit; if (dir) disc(qx, qy, 4); else { g.fillStyle = '#8a8582'; g.beginPath(); g.arc(qx, qy, 2.4, 0, 7); g.fill(); } } g.globalAlpha = A;
 }
+const arcAt = (x, y, r, a, b) => { g.beginPath(); g.arc(x, y, r, a, b); g.stroke(); };
 function ring(n, lit) {
   const { x, y } = n, r = 39 * Math.min(1, n.grow) * (1 - n.hub * .4); if (r < 5) return;
   const end = -Math.PI / 2 + Math.PI * 2 * n.used * n.wipe, arc = (cx, cy, a, b) => { g.beginPath(); g.arc(cx, cy, r, a, b); g.stroke(); }, A = g.globalAlpha;
@@ -474,7 +483,8 @@ function ring(n, lit) {
   g.fillStyle = FACE; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.lineWidth = 6; g.strokeStyle = RIM; g.stroke();
   if (lit) glow(() => arc(x, y, -Math.PI / 2, end), 4.5); else { g.strokeStyle = INK; arc(x, y, -Math.PI / 2, end); }
   g.fillStyle = INK; g.textAlign = 'center'; g.font = `italic 700 40px ${FONT}`; g.fillText(n.item.name[0], x - 2, y - 4);
-  g.font = `600 10px ${FONT}`; g.fillText(size(n.free), x, y + 21);
+  if (n.net) { g.strokeStyle = lit ? CY : MAIN; g.lineWidth = 1.4; const q = calm ? 0 : now / 2600; for (let i = 0; i < 3; i++) arcAt(x, y, r + 9, q + i * 2.0944, q + i * 2.0944 + (n.off ? .25 : 1.1)); } // kreisende bögen: dieses laufwerk hängt am netz
+  g.font = `600 10px ${FONT}`; g.fillText(n.off ? T('OFFLINE') : size(n.free), x, y + 21);
   g.font = `600 12px ${FONT}`; g.fillText(short((n.vol || T('LAUFWERK')).toUpperCase(), 18), x, y + 54);
 }
 function photo(n, lit) {
@@ -497,8 +507,13 @@ function frame(t) {
   if (home && !stage?.dark) {
     dpr = devicePixelRatio; const w = Math.round(vw() * dpr), h = Math.round(vh() * dpr); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     for (const k of ['x', 'y', 'z']) damp(cam, k, dt);
-    const all = []; for (const p of path) { if (p === home) { step(p, dt); all.push(p); } for (const k of p.kids) { step(k, dt); all.push(k); } } for (const d of [...dying]) { step(d, dt); all.push(d); }
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); g.setTransform(dpr, 0, 0, dpr, 0, 0); backdrop();
+    step(home, dt); for (const p of path) for (const k of p.kids) step(k, dt); for (const d of [...dying]) step(d, dt);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); g.setTransform(dpr, 0, 0, dpr, 0, 0); backdrop(); stream(); farTree(); flyby(false); paintTree(w, h); flyby(true); drawRim();
+  }
+  requestAnimationFrame(frame);
+}
+function paintTree(w, h) {
+    const all = [...path.flatMap((p, i) => i ? p.kids : [p, ...p.kids]), ...dying];
     g.setTransform(cam.z * dpr, 0, 0, cam.z * dpr, w / 2 - cam.x * cam.z * dpr, h / 2 - cam.y * cam.z * dpr);
     // lange linien laufen aus dem bild, wie auf dem vorbild
     g.strokeStyle = RAY; g.lineWidth = 1.1 / cam.z; g.globalAlpha = 1;
@@ -521,9 +536,6 @@ function frame(t) {
     all.sort((a, b) => (a === hover) - (b === hover)).forEach(drawNode);
     g.globalAlpha = 1;
     if (drag?.node && drag.on) { const [mx, my] = toWorld(drag.mx, drag.my); g.strokeStyle = CY; g.lineWidth = 2.5; g.beginPath(); g.moveTo(drag.node.x, drag.node.y); g.lineTo(mx, my); g.stroke(); g.fillStyle = CY; g.beginPath(); g.arc(mx, my, 9, 0, 7); g.fill(); g.drawImage(GLOW, mx - 30, my - 30, 60, 60); }
-    drawRim();
-  }
-  requestAnimationFrame(frame);
 }
 
 // ---------- rahmen und anzeigen ----------
@@ -599,16 +611,18 @@ const turnTabs = d => goTab(tabs[(tabs.indexOf(tab) + d + tabs.length) % tabs.le
 let wheelAt = 0; $('#trail').addEventListener('wheel', e => { if (performance.now() - wheelAt < 260) return; wheelAt = performance.now(); turnTabs(e.deltaY > 0 ? 1 : -1); }, { passive: true });
 $('#prev').onclick = () => { turnTabs(-1); cv.focus(); }; $('#next').onclick = () => { turnTabs(1); cv.focus(); };
 let tabId = 0;
-const newTree = () => { const h = node('home', 'home', 'HOME', null); h.open = 1; return h; };
+const newTree = net => { const h = net === true ? node('home', 'netz', 'NETZWERK', null, { net }) : node('home', 'home', 'HOME', null); h.open = 1; return h; };
 function addTab(h, p = [h]) { const t = { id: ++tabId, home: h, path: p }; tabs.splice(tabs.indexOf(tab) + 1, 0, t); return t; }
 const newTab = () => goTab(addTab(newTree()));
 function goTab(t) {
-  if (t === tab || closeAsk) return; cur().keep = null; token++; showNames(null); closeFind(true); marked.clear(); look(null); hover = null; drag = null; dying.clear();
+  if (t === tab || closeAsk) return; cur().keep = null; token++; showNames(null); closeFind(true); marked.clear(); look(null); hover = null; drag = null; dying.clear(); dive = null;
   if (tab) Object.assign(tab, { home, path, cam: { ...cam } }); tab = t; ({ home, path } = t); if (t.cam) Object.assign(cam, t.cam); room = 0;
-  // das geflecht baut sich von HOME bis zum offenen ast wieder auf
-  const s = performance.now(); path.forEach((p, d) => { p.wait = false; p.kids.forEach((k, i) => { k.grow = k.lit = 0; k.start = s + (path.includes(k) ? d * 90 : d * 90 + 70 + i * Math.min(16, 300 / p.kids.length)); }); }); home.start = s;
+  regrow();
   if (!home.kids.length) { Object.assign(cam, { x: 0, y: 0, z: .45, vx: 0, vy: 0, vz: 0 }); return open(home); }
   stretch(); aim(); if (!t.cam) Object.assign(cam, { x: cam.tx, y: cam.ty, vx: 0, vy: 0 }); cam.z = cam.tz * .8; hud(); refresh();
+}
+function regrow() { // das geflecht baut sich von HOME bis zum offenen ast wieder auf
+  const s = performance.now(); path.forEach((p, d) => { p.wait = false; p.kids.forEach((k, i) => { k.grow = k.lit = 0; k.start = s + (path.includes(k) ? d * 90 : d * 90 + 70 + i * Math.min(16, 300 / p.kids.length)); }); }); home.start = s;
 }
 function closeTab(t) { if (tabs.length < 2 || closeAsk) return; const i = tabs.indexOf(t); if (t === tab) goTab(tabs[i + 1] || tabs[i - 1]); tabs.splice(tabs.indexOf(t), 1); if (t.el) { t.el.classList.add('bye'); setTimeout(() => t.el.remove(), 300); } showTabs(); }
 function openTab(n, front) { // der ast bis zu diesem ordner wird in den neuen tab übernommen
@@ -623,7 +637,7 @@ let shorts = null; // [{ name, path }], beim ersten start die üblichen ordner
 const same = (a, b) => caseKey(trimSep(a)) === caseKey(trimSep(b));
 const within = (p, dir) => same(p, dir) || caseKey(p).startsWith(caseKey(inDir(dir)));
 // auf welchem laufwerk etwas liegt. verschieben geht nur innerhalb eines laufwerks
-const driveOf = p => WIN ? p[0].toLowerCase() : home?.kids.filter(k => k.type === 'drive' && within(p, k.item.path)).sort((a, b) => b.item.path.length - a.item.path.length)[0]?.item.path || '/';
+const driveOf = p => WIN ? (p.startsWith('\\\\') ? p.split('\\').slice(2, 4).join('\\') : p[0]).toLowerCase() : home?.kids.filter(k => k.type === 'drive' && within(p, k.item.path)).sort((a, b) => b.item.path.length - a.item.path.length)[0]?.item.path || '/';
 function keepShorts() { api.settings({ shortcuts: shorts }).catch(x => note(x.message)); showShorts(); }
 function addShort(it) { if (shorts.some(s => same(s.path, it.path))) return note('Liegt schon unten rechts.'); shorts.push({ name: it.name, path: it.path }); keepShorts(); }
 function showShorts() {
@@ -637,19 +651,20 @@ function showShorts() {
 async function jump(p) { via = p; try { await leap(p); } finally { via = null; } }
 async function leap(p) {
   if (closeAsk) return; const here = path.find(n => n.item && n.type !== 'group' && same(n.item.path, p)); if (here) return open(here);
-  let n = home.kids.filter(k => (k.type === 'drive' || k.type === 'dir') && within(p, k.item.path)).sort((a, b) => b.item.path.length - a.item.path.length)[0];
+  if (layered() && inNet(p) !== !!home.net) await plunge(); // das ziel liegt auf der anderen ebene
+  let n = home.kids.filter(k => (k.type === 'drive' || k.type === 'dir' || k.type === 'host') && within(p, k.item.path)).sort((a, b) => b.item.path.length - a.item.path.length)[0];
   while (n) { await open(n); if (cur() !== n) return; if (n.type !== 'group' && same(n.item.path, p)) return; if (n.rows) { const i = n.rows.find(i => i.dir && within(p, i.path)); if (!i) break; n = twig(n, i); continue; } n = n.kids.find(k => k.type === 'dir' && within(p, k.item.path)) || n.kids.find(k => k.type === 'group' && k.items.some(i => i.dir && within(p, i.path))); }
   note('Diesen Ordner gibt es hier nicht mehr.');
 }
-$('#gear').onclick = () => { cv.focus(); setup(); }; $('#plus').onclick = newTab; $('#shut').onclick = () => closeTab(tab);
+$('#gear').onclick = () => { cv.focus(); setup(); }; $('#ebene').onclick = () => { cv.focus(); plunge(); }; $('#plus').onclick = newTab; $('#shut').onclick = () => closeTab(tab);
 function hud() {
   const d = dirNode(), l = d ? itemsOf(d) : [], c = cur(), ds = d ? l.filter(i => i.dir).length : home.kids.filter(k => k.type === 'drive').length, fs = l.length - (d ? ds : 0), sz = l.reduce((a, i) => a + (i.dir ? 0 : i.size), 0);
   const bar = (n, k) => clamp(Math.log10(n + 1) * k, 0, 1) * 134;
-  const rows = d ? [['ORDNER', ds, bar(ds, .4)], ['DATEIEN', fs, bar(fs, .28)], ['UMFANG', size(sz), bar(sz, .09)]] : [['LAUFWERKE', ds, bar(ds, .8)], ['ÄSTE', home.kids.length, bar(home.kids.length, .6)], ['TIEFE', 0, 6]];
+  const rows = d ? [['ORDNER', ds, bar(ds, .4)], ['DATEIEN', fs, bar(fs, .28)], ['UMFANG', size(sz), bar(sz, .09)]] : home.net ? [['LAUFWERKE', ds, bar(ds, .8)], ['RECHNER', home.kids.length - ds, bar(home.kids.length - ds, .8)], ['ANTWORT', (l => l.length ? ms(Math.min(...l)) : '–')(home.kids.map(k => k.ms).filter(v => v != null)), 40]] : [['LAUFWERKE', ds, bar(ds, .8)], ['ÄSTE', home.kids.length, bar(home.kids.length, .6)], ['TIEFE', 0, 6]];
   const box = $('#meters'); if (!box.children.length) rows.forEach(() => { const r = el('div'); r.append(el('span'), el('b'), el('i')); box.append(r); });
   rows.forEach(([a, b, w], i) => { const [s, v, f] = box.children[i].children; s.textContent = T(a); v.textContent = b; f.style.width = w + 'px'; });
 
-  showTabs(); document.title = say(c) + ' – File-Pass';
+  showLayer(); showTabs(); document.title = say(c) + ' – File-Pass';
   const o = []; const add = (t, f, on) => { const b = el('button', on ? 'on' : '', T(t)); b.onclick = f; o.push(b); };
   if (path.length > 1) add('ZURÜCK', back);
   if (d) {
@@ -797,7 +812,7 @@ const fixed = [...document.querySelectorAll('[title],[aria-label],[placeholder]'
 function speak(again) {
   tongue(prefs.lang); collate = new Intl.Collator(LOC, { numeric: true, sensitivity: 'base' }); for (const [e, l] of fixed) for (const [a, s] of l) e.setAttribute(a, T(s)); $('#gauge button').textContent = T('ABBRECHEN'); api.tongue(LANG).catch(() => {});
   if (!again) return; marked.clear(); look(null); cur().keep = null; sheetOf = null;
-  for (const t of tabs) { const p = t === tab ? path : t.path; for (const n of [p[0], ...p.flatMap(n => n.kids)]) dress(n); for (const n of p) if (n.kids.length) spread(n); }
+  for (const p of tabs.flatMap(t => [t === tab ? path : t.path, ...(t.other ? [t.other.path] : [])])) { for (const n of [p[0], ...p.flatMap(n => n.kids)]) dress(n); for (const n of p) if (n.kids.length) spread(n); }
   const c = cur(); if (dirNode()) refresh(false); else if (c.type === 'group') { setKids(c, shape(c, c.items), true); stretch(); aim(); hud(); } else { stretch(); aim(); hud(); }
 }
 function setup() {
@@ -810,6 +825,7 @@ function setup() {
     row('DOPPELKLICK', 'Auf Lieder und Videos: hier abspielen oder mit dem Windows-Programm öffnen', ['ABSPIELEN', 'ÖFFNEN'], () => prefs.dbl, v => keep({ dbl: v }));
     row('SPRACHE', 'Language, 言語', ['WIE WINDOWS', 'DEUTSCH', 'ENGLISH', '日本語'], () => prefs.lang, v => { keep({ lang: v }); speak(true); closeAsk(null); setup(); });
     row('VERSTECKTE ORDNER UND DATEIEN', 'Erscheinen blass zwischen den anderen', ['AUS', 'AN'], () => prefs.hidden ? 'AN' : 'AUS', v => { if (prefs.hidden === (v === 'AN')) return; keep({ hidden: v === 'AN' }); for (const p of path) for (const k of p.kids) k.peek = k.sprigs = null; if (dirNode()) refresh(false); });
+    if (layered()) row('DATENSTROM', 'Systemwerte und Ereignisse laufen im Hintergrund mit', ['AUS', 'AN'], () => prefs.flow ? 'AN' : 'AUS', v => { keep({ flow: v === 'AN' }); flow.wait = []; });
   }, [['FERTIG']], true);
   $('#ask .body > .acts').append(coffee());
 }
@@ -1192,7 +1208,7 @@ const fingers = new Map(); let pinch = null, holdT = 0;
 const two = () => { const [a, b] = [...fingers.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 }; };
 function startPinch() { const t = two(); pinch = { d: t.d, z: cam.z, wx: (t.mx - vw() / 2) / cam.z + cam.x, wy: (t.my - vh() / 2) / cam.z + cam.y }; clearTimeout(holdT); drag = null; aimShort(null); hoverTo(null); }
 function movePinch() { const t = two(), z = clamp(pinch.z * t.d / pinch.d, .12, 2.6); cam.z = cam.tz = z; cam.x = cam.tx = pinch.wx - (t.mx - vw() / 2) / z; cam.y = cam.ty = pinch.wy - (t.my - vh() / 2) / z; cam.vx = cam.vy = cam.vz = 0; }
-function menuAt(n) { if (n?.open && n !== home) return toggleList(n); if (n?.item && !n.open && n.type !== 'drive') { marked.clear(); look(n); settle(); } } // was der rechtsklick tut
+function menuAt(n) { if (n?.type === 'host') return; if (n?.open && n !== home) return toggleList(n); if (n?.item && !n.open && n.type !== 'drive') { marked.clear(); look(n); settle(); } } // was der rechtsklick tut
 cv.addEventListener('pointerdown', e => {
   if (e.button) return; showNames(null); try { cv.setPointerCapture(e.pointerId); } catch {} cv.focus(); const [mx, my] = spot(e), touch = touchy(e);
   if (touch) { fingers.set(e.pointerId, [mx, my]); if (fingers.size === 2) return startPinch(); if (fingers.size > 2) return; }
@@ -1208,10 +1224,10 @@ cv.addEventListener('pointermove', e => {
     if (drag.on) { drag.mx = mx; drag.my = my; if (drag.node) aimShort(shortAt(e)); if (!drag.node) { cam.x = cam.tx = drag.cx - (mx - drag.x) / cam.z; cam.y = cam.ty = drag.cy - (my - drag.y) / cam.z; cam.vx = cam.vy = 0; return; } }
   }
   if (touchy(e) && !(drag?.on && drag.node)) return; // ein finger kennt kein überfahren, nur beim ziehen einer datei leuchtet das ziel
-  const n = pick(mx, my), other = n !== hover; if (other) hoverTo(n); toward(e.clientX, e.clientY); if (!other) return; clearTimeout(peekT);
+  const n = pick(mx, my), other = n !== hover; overFar(!n && !drag && atFar(mx, my)); if (other) hoverTo(n); toward(e.clientX, e.clientY); if (!other) return; clearTimeout(peekT);
   if (n?.type === 'dir' && !n.peek && !n.open) peekT = setTimeout(() => api.peek(n.item.path).then(p => (n.peek = p), () => {}), 140);
 });
-cv.addEventListener('pointerleave', () => { if (!drag) hoverTo(null); });
+cv.addEventListener('pointerleave', () => { overFar(false); if (!drag) hoverTo(null); });
 api.onunfull(() => stage?.leave());
 cv.addEventListener('pointercancel', e => { fingers.delete(e.pointerId); if (fingers.size < 2) pinch = null; clearTimeout(holdT); drag = null; aimShort(null); });
 let tap = null;
@@ -1231,6 +1247,7 @@ cv.addEventListener('pointerup', async e => {
   }
   const n = d.hit; if (tap && !e.ctrlKey && performance.now() - tap.t < 480 && (sel === tap.n)) { if (d.touch) { const it = tap.n.item; tap = null; launch(it); } return; } tap = null; // der zweite klick gilt noch demselben knoten, auch wenn das geflecht schon weiterrückt. mit dem finger ist er der doppelklick
   if (d.touch) hoverTo(null);
+  if (!n && atFar(mx, my)) { overFar(false); return plunge(); } // die blasse ebene im hintergrund
   if (!n) { if (sel || marked.size) { marked.clear(); look(null); settle(); fold(); } else if (d.touch) back(); return; } // mit dem finger: tippen ins leere geht zurück
   if ((e.ctrlKey || (d.touch && marked.size)) && n.item && n.type !== 'drive' && n.parent !== home && !n.open) return mark(n); // mit dem finger: ist schon etwas markiert, markiert jedes tippen weiter
   if (marked.size) { marked.clear(); look(null); }
@@ -1262,6 +1279,7 @@ addEventListener('keydown', e => {
   const f = document.activeElement === $('#find');
   if (e.key === 'Escape') { if (f || $('#find').value) return closeFind(); if (sel || marked.size) { marked.clear(); look(null); settle(); return fold(); } return back(); }
   if (e.ctrlKey && /^[tw]$/i.test(e.key)) { e.preventDefault(); return void (e.key.toLowerCase() === 't' ? newTab() : closeTab(tab)); }
+  if (e.ctrlKey && e.key.toLowerCase() === 'e') { e.preventDefault(); return void plunge(); }
   if (e.ctrlKey && e.key === 'Tab') { e.preventDefault(); return turnTabs(e.shiftKey ? -1 : 1); }
   if (f && e.key !== 'Enter' && !e.key.startsWith('Arrow')) return;
   const it = marked.size ? [...marked.values()] : sel ? [sel.item] : [];
@@ -1292,6 +1310,6 @@ new ResizeObserver(() => { frameLines(); if (home) { showList(); aim(); showTabs
 
 (async () => {
   await document.fonts.load(`600 14px ${FONT}`).catch(() => {});
-  const s = await api.settings().catch(() => null) || {}; shorts = s.shortcuts || null; prefs = { hidden: !!s.hidden, theme: ['DUNKEL', 'WIE WINDOWS'].includes(s.theme) ? s.theme : 'HELL', lang: ['DEUTSCH', 'ENGLISH', '日本語'].includes(s.lang) ? s.lang : 'WIE WINDOWS', tone: ['SCOPE', 'BEIDES', 'AUS'].includes(s.tone) ? s.tone : 'RAHMEN', dbl: s.dbl === 'ÖFFNEN' ? s.dbl : 'ABSPIELEN' }; speak(); for (const l of s.lists || []) asLists.add(l); home = newTree(); home.start = performance.now() + 120; path = [home]; tab = addTab(home); tab.front = true; paint(); hud(); requestAnimationFrame(frame);
-  await open(home); cam.z = cam.tz * .72;
+  const s = await api.settings().catch(() => null) || {}; shorts = s.shortcuts || null; prefs = { hidden: !!s.hidden, theme: ['DUNKEL', 'WIE WINDOWS'].includes(s.theme) ? s.theme : 'HELL', lang: ['DEUTSCH', 'ENGLISH', '日本語'].includes(s.lang) ? s.lang : 'WIE WINDOWS', tone: ['SCOPE', 'BEIDES', 'AUS'].includes(s.tone) ? s.tone : 'RAHMEN', dbl: s.dbl === 'ÖFFNEN' ? s.dbl : 'ABSPIELEN', flow: s.flow !== false }; speak(); for (const l of s.lists || []) asLists.add(l); home = newTree(); home.start = performance.now() + 120; path = [home]; tab = addTab(home); tab.front = true; paint(); hud(); requestAnimationFrame(frame);
+  await open(home); cam.z = cam.tz * .72; if (layered()) { setTimeout(() => fetchNet().catch(() => {}), 900); setTimeout(beat, 1200); }
 })();

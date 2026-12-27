@@ -9,7 +9,7 @@ def teile = paket.version.tokenize('.').collect { it as int }
 
 tasks.register('webKopieren', Sync) {
     from(rootProject.file('../src')) {
-        include 'index.html', 'android.js', 'sprache.js', 'akten.js', 'akten-worker.js', 'app.js', 'style.css', 'icon.png', 'lib/**'
+        include 'index.html', 'android.js', 'sprache.js', 'akten.js', 'akten-worker.js', 'ebenen.js', 'app.js', 'style.css', 'icon.png', 'lib/**'
     }
     into new File(web, 'web') // in der app: assets/web/…
 }

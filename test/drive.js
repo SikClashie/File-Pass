@@ -1,5 +1,5 @@
 // Fährt das echte Programm mit eigenen Testdateien ab und macht Bilder davon.
-// aufruf: electron test/drive.js <ausgabeordner> <1360x820> <ast|viele|kopieren|tabs|medien|ordner|ansicht|sprache|spektrum|suche|mappen|bilder|akten>
+// aufruf: electron test/drive.js <ausgabeordner> <1360x820> <ast|viele|kopieren|tabs|medien|ordner|ansicht|sprache|spektrum|suche|mappen|bilder|akten|ebenen>
 process.env.PP_TEST = '1';
 const { app } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os');
@@ -9,6 +9,12 @@ const box = path.join(out, 'spielwiese-' + Date.now());
 app.setPath('userData', path.join(out, 'profil-' + path.basename(box)));
 fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(path.join(app.getPath('userData'), 'einstellungen.json'), JSON.stringify({ lang: 'DEUTSCH' }));
 const { start } = require('../src/main.js');
+if (part === 'ebenen') { // ein erfundenes netz, damit der lauf auf jedem rechner gleich ist
+  const { ipcMain } = require('electron'), fake = (n, v) => { ipcMain.removeHandler(n); ipcMain.handle(n, () => ({ ok: v() })); }, T = 1e12;
+  fake('net', () => ({ drives: [{ letter: 'N:', path: box, net: '\\\\ATLAS\\medien', total: 4 * T, free: 1.3 * T, label: 'medien' }, { letter: 'O:', path: 'O:\\', net: '\\\\ORION\\archiv', total: 0, free: 0, label: 'archiv', off: true }],
+    hosts: [{ name: 'ATLAS', ms: .42, shares: ['Reisen', 'Rechnungen', 'Ziel'].map(n => ({ name: n, path: path.join(box, n) })) }, { name: 'ORION', ms: null, shares: [] }], links: [{ kind: 'Ethernet', speed: 2.5e9 }] }));
+  let first = true; fake('events', () => { const e = first ? [{ t: Date.now() - 9e5, level: 4, from: 'Service Control Manager', id: '7040', text: 'Der Starttyp eines Dienstes wurde geändert.' }, { t: Date.now() - 6e5, level: 3, from: 'disk', id: '153', text: 'Der E/A-Vorgang wurde wiederholt. ' + 'Sehr langer Text '.repeat(9) }, { t: Date.now() - 3e5, level: 2, from: 'Kernel-Power', id: '41', text: 'Das System wurde neu gestartet.' }] : []; first = false; return e; });
+}
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0;
 const check = (name, ok, info = '') => { if (!ok) fails++; console.log((ok ? 'ok    ' : 'FEHLT ') + name + ' ' + info); };
@@ -78,6 +84,22 @@ app.whenReady().then(async () => {
       const ft = await js(`new Promise(r=>{const l=[];let a=performance.now();open(path[Math.max(0,path.length-1)]);function f(t){l.push(t-a);a=t;l.length<140?requestAnimationFrame(f):r(l.slice(2).sort((x,y)=>x-y))}requestAnimationFrame(f)})`); console.log('info  bildzeiten ms mitte', ft[69].toFixed(1), '95%', ft[131].toFixed(1), 'max', ft[137].toFixed(1));
       await js('open(home)'); await wait(1600); await goBox(); await wait(1700); await nodeAt('Viele Dateien'); await wait(1500); await key('z'); await key('b'); await wait(1600); await shot('suche'); check('suche', await js('query') === 'zb'); await key('Escape'); await wait(400); check('suche weg', await js('query') === '' && await js('path.length') === 3, await js('path.map(p=>p.label).join()'));
       const z0 = await js('cam.tz'); wc.sendInputEvent({ type: 'mouseWheel', x: 500, y: 400, deltaX: 0, deltaY: 240, canScroll: true }); await wait(600); check('zoom', await js('cam.tz') > z0);
+    }
+    if (part === 'ebenen') {
+      const lay = () => js('!!home.net'), kids = () => js('cur().kids.map(k=>k.label).join()'), rest = () => js('!dive');
+      check('schalter zeigt lokal', await js(`$('#ebene b').textContent`) === 'LOKAL' && !(await lay())); check('ferne ebene kennt das netz', await js('netz.data.hosts.length') === 2); check('netzlaufwerke nicht auf HOME', await js(`home.kids.filter(k=>k.type==='drive').every(k=>!k.net)`));
+      await js('open(home)'); await wait(1500); mouse('mouseMove', 700, 5); const f = await js(`(()=>{const r=cv.getBoundingClientRect();return [far.x+r.left,far.y+r.top+30]})()`); await shot('home'); mouse('mouseMove', ...f); await wait(500); await shot('zeiger-auf-ebene'); check('ebene leuchtet', await js('far.hot') > .8); const vorher = await js('cam.tz');
+      await press(f); await wait(330); await shot('eintauchen'); await wait(1900); await shot('netzwerk'); check('eingetaucht', await lay() && await rest() && await at() === 'NETZWERK', await kids()); check('laufwerke und rechner', await kids() === 'N:,O:,ATLAS,ORION'); check('nichts ueberlappt', await overlap() === 0); check('schalter zeigt netz', await js(`$('#ebene b').textContent`) === 'NETZWERK'); check('karte heisst netzwerk', await js(`tab.cards.map(c=>c.label).join()`) === 'NETZWERK');
+      await nodeAt('ATLAS'); await wait(1600); await shot('rechner'); check('freigaben', await kids() === 'Reisen,Rechnungen,Ziel', await kids()); await nodeAt('Reisen'); await wait(1500); check('freigabe offen', await js('path.length') === 3 && await kids() === 'Island', await kids());
+      await key('E', ['control']); await wait(330); await shot('auftauchen'); await wait(1700); check('strg+e zurueck', !(await lay()) && await at() === 'HOME' && await js('home.kids.length') > 5); await key('E', ['control']); await wait(2000); check('stand bleibt je ebene', await lay() && await at() === 'Reisen' && await kids() === 'Island'); await shot('wieder-im-netz');
+      await js(`jump(${JSON.stringify(path.join(box, 'Rechnungen'))})`); await wait(2300); check('sprung bleibt auf der ebene', await lay() && await at() === 'Rechnungen', await at());
+      await js(`jump(home.net?'C:\\\\':'')`); await wait(2600); check('sprung wechselt die ebene', !(await lay()) && await js('cur().item.path') === 'C:\\', await at()); await js(`jump(${JSON.stringify(path.join(box, 'Ziel'))})`); await wait(3200); check('sprung ins netz', await lay() && await at() === 'Ziel', await at());
+      await js('plunge();plunge();goTab(addTab(newTree()));plunge()'); await wait(2600); check('hastig', await rest() && await js('dying.size') === 0 && await js('path.every((p,i)=>!i||path[i-1].kids.includes(p))') && await js('cur().kids.length') > 0, await at());
+      await js('open(home)'); await wait(900); await js(`note('');open(home.net?home.kids.find(k=>k.label==='O:'):home)`); await wait(1500); check('getrenntes laufwerk bleibt zu', await js('path.length') === 1, await at());
+      check('datenstrom laeuft', await js('flow.rows.length') > 3 && await js('flow.rows.some(r=>r.level===3)'), await js('flow.rows.length')); await js(`speak(true)`); await js(`prefs.theme='DUNKEL';paint()`); await wait(900); await shot('dunkel');
+      const ft = await js(`new Promise(r=>{const l=[];let a=performance.now();plunge();function f(t){l.push(t-a);a=t;l.length<110?requestAnimationFrame(f):r(l.slice(2).sort((x,y)=>x-y))}requestAnimationFrame(f)})`); console.log('info  bildzeiten im wechsel ms mitte', ft[54].toFixed(1), '95%', ft[102].toFixed(1), 'max', ft[107].toFixed(1)); await wait(900);
+      for (const l of ['ENGLISH', '日本語']) { await js(`prefs.lang='${l}';speak(true)`); await wait(700); await js('plunge()'); await wait(1900); await shot(l === 'ENGLISH' ? 'englisch' : 'japanisch'); } check('alle texte uebersetzt', await js('[...missed].join()') === '', await js('[...missed].join()')); await js(`prefs.lang='DEUTSCH';speak(true)`);
+      await key(',', ['control']); await wait(900); await shot('einstellungen'); check('einstellungen passen', await js(`$('#ask .body').scrollHeight<=$('#ask .body').clientHeight+1`)); await js(`[...document.querySelectorAll('#ask .wahl')].at(-1).querySelector('[data-v=AUS]').click()`); await js('closeAsk(null)'); await wait(300); check('datenstrom aus', await js('prefs.flow') === false && await js('api.settings().then(s=>s.flow)') === false);
     }
     if (part === 'tabs') {
       const names = () => js(`tabs.map(tabName).join()`), clean = () => js('path.every((p,i)=>!i||path[i-1].kids.includes(p))');

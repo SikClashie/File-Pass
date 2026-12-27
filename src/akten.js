@@ -147,7 +147,7 @@ async function folienAkte(it) {
 
 // ---------- excel und altes word ----------
 // gelesen wird in einem eigenen faden. dauert das zu lange, wird er beendet und die oberfläche bleibt frei
-function faden(job, move) { let w, t; return { end: () => { clearTimeout(t); w?.terminate(); }, done: new Promise((res, rej) => { w = new Worker('akten-worker.js'); t = setTimeout(() => { w.terminate(); rej(fehler(ZUGROSS)); }, 25000); w.onmessage = e => { clearTimeout(t); w.terminate(); e.data.error ? rej(new Error(e.data.error)) : res(e.data); }; w.onerror = () => { clearTimeout(t); rej(fehler(UNLESBAR)); }; w.postMessage(job, move); }) }; }
+function faden(job, move) { let w, t, off = false; return { end: () => { off = true; clearTimeout(t); w?.terminate(); }, done: new Promise((res, rej) => { w = new Worker('akten-worker.js'); t = setTimeout(() => { w.terminate(); rej(fehler(ZUGROSS)); }, 25000); w.onmessage = e => { clearTimeout(t); w.terminate(); e.data.error ? rej(new Error(e.data.error)) : res(e.data); }; w.onerror = e => { if (off) return e.preventDefault(); clearTimeout(t); rej(fehler(UNLESBAR)); }; w.postMessage(job, move); }) }; }
 async function altText(it) { const buf = await bytes(it, 8e7); return { text: (await faden({ kind: 'doc', buf }, [buf]).done.catch(x => { throw new Error(warum(x)); })).text }; }
 function tabelle(it) {
   const box = el('div', 'blatt'), roll = el('div', 'gitter'), tabs = el('div', 'reiter'), info = el('p', 'lade', T('WIRD GELESEN')); box.it = it; box.append(info); let job = null, gone = false; box.end = () => { gone = true; job?.end(); };

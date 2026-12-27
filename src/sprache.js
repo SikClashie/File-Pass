@@ -38,6 +38,9 @@ const TEXTE = {
   'KAFFEE SPENDIEREN': ['BUY ME A COFFEE', 'コーヒーをおごる'],
   'DOPPELKLICK': ['DOUBLE-CLICK', 'ダブルクリック'], 'ABSPIELEN': ['PLAY HERE', 'ここで再生'], 'Auf Lieder und Videos: hier abspielen oder mit dem Windows-Programm öffnen': ['On music and videos: play here or open in the Windows app', '音楽とビデオ：ここで再生、またはWindowsのアプリで開く'],
   'TONBILD': ['SOUND DISPLAY', 'サウンド表示'], 'Beim Abspielen von Ton und Video': ['While audio or video is playing', '音声やビデオの再生中に表示'], 'RAHMEN': ['FRAME', 'フレーム'], 'SCOPE': ['SCOPE', 'スコープ'], 'BEIDES': ['BOTH', '両方'], 'Gemerkte Ordner': ['Pinned folders', 'ピン留めしたフォルダー'],
+  // ebenen und datenstrom
+  'NETZWERK': ['NETWORK', 'ネットワーク'], 'LOKAL': ['LOCAL', 'ローカル'], 'EBENE': ['LAYER', 'レイヤー'], 'RECHNER': ['HOSTS', 'ホスト'], 'ANTWORT': ['LATENCY', '応答'], 'OFFLINE': ['OFFLINE', 'オフライン'], 'Ebene wechseln (Strg+E)': ['Switch layer (Ctrl+E)', 'レイヤーを切り替え (Ctrl+E)'],
+  'DATENSTROM': ['DATA STREAM', 'データストリーム'], 'Systemwerte und Ereignisse laufen im Hintergrund mit': ['System values and events run in the background', 'システム情報とイベントを背景に表示'], 'Kein Netzlaufwerk und kein Rechner gefunden.': ['No network drive or host found.', 'ネットワークドライブもホストも見つかりません。'], 'Dieser Rechner zeigt keine Freigaben.': ['This host shows no shares.', 'このホストに共有フォルダーはありません。'],
   // meldungen aus dem hauptprozess
   'dieser name geht unter windows nicht.': ['Windows does not allow this name.', 'この名前は Windows では使えません。'], 'es läuft schon ein kopiervorgang.': ['A copy is already running.', 'すでにコピーを実行中です。'], 'ein ordner passt nicht in sich selbst.': ['A folder cannot go into itself.', 'フォルダーをそれ自身の中には入れられません。'], 'verschieben geht nur innerhalb eines laufwerks.': ['Moving only works within one drive.', '移動は同じドライブ内でのみ可能です。'], 'den namen gibt es schon.': ['This name already exists.', 'その名前はすでに存在します。'],
   'dieser name geht nicht.': ['This name is not allowed.', 'この名前は使えません。'], 'zugriff verweigert.': ['Access denied.', 'アクセスが拒否されました。'],
