@@ -1,18 +1,62 @@
+<div align="center">
+
 # File-Pass
 
-A file manager for Windows and Linux that draws your folders as a growing tree of branches. Its look is based on the user interface of the PCs in the anime *Psycho-Pass*.
+**A file manager that draws your folders as a growing tree of branches.**
+
+### [⬇ Download for Windows](https://github.com/SikClashie/File-Pass/releases/latest/download/File-Pass-win-x64.zip)
+
+[All releases](https://github.com/SikClashie/File-Pass/releases) · Build it yourself for [Linux](#linux) and [Android tablets](#android-tablet-test-build)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/title-dark.png">
+  <img src="docs/title.png" alt="File-Pass in the center, with its features as branches around it">
+</picture>
+
+</div>
+
+File-Pass runs on Windows and Linux, and there is a test version for Android tablets. Its look is based on the user interface of the PCs in the anime *Psycho-Pass*.
 
 It is made for anyone who would like a different UI experience for a change, and for fans of sci-fi and cyberpunk.
 
 > **This is a UI experiment, not a complete file manager.** Browsing, previews, search, copying, moving and renaming work on your real files. Other things are missing or simplified, for example deleting is only a demo. Keep your regular file manager around for everything else.
 
-![Folder tree with a text preview](docs/tree.png)
+## Platforms
+
+| | How to get it | Notes |
+|---|---|---|
+| **Windows** 10 or 11, 64-bit | [Download the zip](https://github.com/SikClashie/File-Pass/releases/latest/download/File-Pass-win-x64.zip), extract it and start `File-Pass.exe` | Not code-signed, so Windows may ask for confirmation on first launch |
+| **Linux** x64 | [Build from source](#run-from-source) | Network drives and the data stream are untested, see [Linux](#linux) |
+| **Android** 8.0 or newer, tablet | [Build the APK](#android-tablet-test-build) | Test build with touch controls, without the network layer and data stream |
+
+## Screenshots
+
+The folders, drives and hosts in these pictures are made up.
+
+### Layers
+
+Your local drives are one layer, your network is another. The stack tilts both into view, and your open tabs lie in between.
+
+![Layer stack: the local layer on top, two tabs, the network layer below](docs/layers.png)
+
+Point at a tab to bring it to the front, click to go there.
+
+![Layer stack with a photo folder from another tab in front](docs/layers-tab.png)
+
+On the network layer, hosts and their shares are branches too. The local layer stays faintly visible in the background.
+
+![Network layer with hosts, a network drive and the data stream](docs/network.png)
+
+### Folders and previews
+
+![HOME with drives and folders, the network layer faintly behind it](docs/tree.png)
+![Document folder with a PDF preview](docs/documents.png)
 ![Photo folder with an image preview](docs/preview.png)
+
+### Dark mode
+
+![Music player with spectrum and oscilloscope in dark mode](docs/music-dark.png)
 ![List view in dark mode](docs/list-dark.png)
-
-## Download
-
-Get the zip from [Releases](https://github.com/SikClashie/File-Pass/releases), extract it and start `File-Pass.exe`. Requires 64-bit Windows 10 or 11. The program is not code-signed, so Windows may ask for confirmation on first launch.
 
 ## Features
 
@@ -66,7 +110,7 @@ Get the zip from [Releases](https://github.com/SikClashie/File-Pass/releases), e
 
 ## Linux
 
-File-Pass also runs on Linux (tested target: x64 with GNOME). The differences:
+File-Pass also runs on Linux (tested target: x64 with GNOME). There is no ready-made download yet: [get the source](#run-from-source), then `npm run build:linux` writes the program to `programm/File-Pass-linux-x64/File-Pass`. The differences to Windows:
 
 - **Drives** are `/` and everything mounted under `/media`, `/run/media` and `/mnt`.
 - **Network drives** are mounted SMB, NFS and SSHFS shares. This part and the data stream have not been tested on Linux yet.
@@ -88,11 +132,9 @@ File-Pass also runs on Linux (tested target: x64 with GNOME). The differences:
   </application>
   ```
 
-`npm run build:linux` writes the program to `programm/File-Pass-linux-x64/File-Pass`.
-
 ## Android (tablet test build)
 
-There is an Android version for trying the interface on a tablet. It is the same interface (`src/index.html`, `app.js`, `style.css`, `sprache.js`), shown in a WebView. Only the part that `src/main.js` does under Electron is written again for Android, in Java under `android/`.
+There is an Android version for trying the interface on a tablet. There is no ready-made APK yet, see [Build](#build). It is the same interface (`src/index.html`, `app.js`, `style.css`, `sprache.js`), shown in a WebView. Only the part that `src/main.js` does under Electron is written again for Android, in Java under `android/`.
 
 **How it works**
 
@@ -133,7 +175,7 @@ Touches are shown on screen: a ring spreads out from each tap, a swipe with one 
 
 The same gestures also work with a touchscreen on Windows and Linux.
 
-**Build**
+### Build
 
 Needs JDK 17 and the Android SDK (platform 35 and build tools). The simplest way is Android Studio: open the `android` folder and choose *Build > Build APK(s)*. From the command line (Gradle downloads itself through `gradlew`):
 
@@ -154,7 +196,7 @@ npm install
 npm start
 ```
 
-`npm run build` writes the finished program to `programm/File-Pass-win32-x64/File-Pass.exe`.
+`npm run build` writes the finished program to `programm/File-Pass-win32-x64/File-Pass.exe`, `npm run build:linux` to `programm/File-Pass-linux-x64/File-Pass`.
 
 | File | Contents |
 |---|---|

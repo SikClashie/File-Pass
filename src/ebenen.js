@@ -194,7 +194,7 @@ function pileUp() {
     if (me.done) return; me.aim(d ??= first); if (!d.own) d.paint(); me.done = true; tags.style.opacity = posts.style.opacity = 0; anim(box, [{}, { backgroundColor: 'transparent' }], { duration: 460, fill: 'forwards' }); const f = d, at = both.indexOf(d), t = time(480);
     f.style.zIndex = 2; both.forEach((r, i) => { if (r === f) return; const down = i > at; r.animate([{ transform: pose(r.p) }, { transform: pose([0, down ? vh() * .75 : -vh() * .8, down ? -500 : 200, .6], TILT + 8), opacity: 0 }], { duration: t, easing: 'cubic-bezier(.5,0,.8,.5)', fill: 'forwards' }); }); f.firstChild.animate([{ opacity: 1 }, { opacity: 0 }], { duration: t, easing: 'ease-in', fill: 'forwards' });
     await f.animate([{ transform: pose(f.p) }, { transform: pose([0, 0, 0, 1], 0) }], { duration: t, easing: 'cubic-bezier(.45,0,.15,1)', fill: 'forwards' }).finished.catch(() => {}); if (pile !== me) return;
-    if (d === first) return me.close(); const end = d.own ? cross(o) : goTab(d.t, true); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); me.close(); await end;
+    if (d === first) return me.close(); const end = d.own ? cross(o) : goTab(d.t, true); await new Promise(r => requestAnimationFrame(() => { me.down = true; requestAnimationFrame(r); })); me.close(); await end; // down: im bild, in dem die platte verschwindet, liegt das geflecht schon darunter
   };
   fetchNet().then(() => { if (pile !== me || me.done || here) return; const n = o.home.kids.length; ready(); if (o.home.kids.length !== n) { other.paint(); if (o.path.length < 2) other.tag.querySelector('i').textContent = T('{0} ÄSTE', o.home.kids.length); } }).catch(x => note(x.message));
 }

@@ -517,7 +517,7 @@ function frame(t) {
     dpr = devicePixelRatio; const w = Math.round(vw() * dpr), h = Math.round(vh() * dpr); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     for (const k of ['x', 'y', 'z']) damp(cam, k, dt);
     step(home, dt); for (const p of path) for (const k of p.kids) step(k, dt); for (const d of [...dying]) step(d, dt);
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); g.setTransform(dpr, 0, 0, dpr, 0, 0); safe(backdrop); safe(stream); safe(farTree); safe(flyby, false); pileK = calm ? +!!pile : pileK + ((pile && !(pile.done && pile.at?.live) ? 1 : 0) - pileK) * (1 - Math.exp(-dt * 11)); if (!pile) paintTree(w, h); safe(flyby, true); safe(drawRim);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); g.setTransform(dpr, 0, 0, dpr, 0, 0); safe(backdrop); safe(stream); safe(farTree); safe(flyby, false); pileK = calm ? +!!pile : pileK + ((pile && !(pile.done && pile.at?.live) ? 1 : 0) - pileK) * (1 - Math.exp(-dt * 11)); if (!pile || pile.down) paintTree(w, h); safe(flyby, true); safe(drawRim);
   }
 }
 function paintTree(w, h) {
