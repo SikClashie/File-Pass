@@ -246,7 +246,7 @@ function view(side) {
   if (isList(n)) { // knoten und liste stehen zusammen in der mitte, neben einer tafel rücken sie nach rechts
     const w = listW(n), l = leftward(n), a = l ? 60 + w : 30, b = l ? 41 + n.tw * 1.36 : beside(n, 1) + w, x = side ? (l ? 14 + a : vw() - 14 - b) : Math.max(a + 14, (vw() + a - b) / 2); return { z: 1, x: (n.ax || 0) + vw() / 2 - x, y: n.ay || 0 };
   }
-  const wide = 425 + (asFrame() && $('#panel .player') ? 48 : 0), right = side > 0 ? wide : 46, l = side < 0 ? wide : 46, top = 78, bot = 62;
+  const wide = 55 + ($('#panel').offsetWidth || 370) + (asFrame() && $('#panel .player') ? 48 : 0), right = side > 0 ? wide : 46, l = side < 0 ? wide : 46, top = 78, bot = 62;
   const place = (bot, right) => { const z = clamp(Math.min((vw() - l - right) / (b[2] - b[0]), (vh() - top - bot) / (b[3] - b[1])), .5, 1.25); return { z, x: (n.ax || 0) + (b[0] + b[2]) / 2 + (right - l) / 2 / z, y: (n.ay || 0) + (b[1] + b[3]) / 2 + (bot - top) / 2 / z }; };
   const v = place(bot, right); if (!deck && !(spek.on && asScope())) return v; // läuft etwas, bleiben scope und abspielgerät frei von zweigen
   const clash = v => { let f = 0; for (const q of n.boxes || []) f = Math.max(f, floor((q[0] + (n.ax || 0) - v.x) * v.z + vw() / 2, (q[2] + (n.ax || 0) - v.x) * v.z + vw() / 2, (q[3] + (n.ay || 0) - v.y) * v.z + vh() / 2)); return f; };
@@ -866,7 +866,7 @@ function wholeScreen(box, m, dims, { first, veil, begin, before, grow, after }) 
   const fade = (a, b, ms) => anim(box, [{ backgroundColor: a }, { backgroundColor: b }], { duration: ms, fill: 'both', easing: 'linear' });
   const home = s => { // zurück an den platz in der tafel
     for (const e of [m, veil]) if (e) e.style.translate = e.style.scale = ''; box.getAnimations().forEach(a => a.cancel()); box.classList.remove('voll', 'geht', 'idle'); stage = null;
-    if (s.hold.isConnected) s.hold.replaceWith(box); else { box.remove(); hush(box.m); } if ('next' in s) look(s.next); cv.focus();
+    if (s.hold.isConnected) s.hold.replaceWith(box); else { box.remove(); box.end?.(); hush(box.m); } if ('next' in s) look(s.next); cv.focus();
   };
   async function enter() {
     if (stage || !dims()[0]) return; const s = stage = { box, leave, moving: true, hold: el('div', box.classList.contains('player') ? 'platz player' : 'platz'), size: [outerWidth, outerHeight] };
@@ -887,12 +887,12 @@ function wholeScreen(box, m, dims, { first, veil, begin, before, grow, after }) 
 }
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) stage?.leave(); });
 // bild in der tafel: das mausrad vergrößert auf den zeiger zu. erst grobe blöcke, dann fährt eine abtastzeile durch, zeichnet die kanten nach und lässt das scharfe bild zurück
-function picture(it, ratio) {
-  const box = el('div', 'bild'), m = el('img'), lay = el('canvas'), tag = el('div', 'lupe'), fact = el('span'), go = el('button'), rough = document.createElement('canvas'), blocks = document.createElement('canvas'), web = WEBPIC.test(ext(it)) && it.size < 8e7;
+function picture(it, ratio, doc) { // doc: eine akte mit mehreren seiten statt eines bildes
+  const box = el('div', 'bild'), m = el('img'), lay = el('canvas'), tag = el('div', 'lupe'), fact = el('span'), go = el('button'), rough = document.createElement('canvas'), blocks = document.createElement('canvas'), web = !doc && WEBPIC.test(ext(it)) && it.size < 8e7;
   const v = { z: 1, x: 0, y: 0 }, to = { z: 1, x: 0, y: 0 }; let raf = 0, last = 0, fx = null, run = 0, timer = 0, full = null, drag = null, idle = 0;
   const frame = () => { const W = box.clientWidth, H = box.clientHeight, k = Math.min(W / m.naturalWidth, H / m.naturalHeight) || 1, w = m.naturalWidth * k, h = m.naturalHeight * k; return { W, H, w, h, x: (W - w) / 2, y: (H - h) / 2 }; };
   const hold = p => { const f = frame(); p.x = f.w * p.z > f.W ? clamp(p.x, f.W - (f.x + f.w) * p.z, -f.x * p.z) : f.W / 2 * (1 - p.z); p.y = f.h * p.z > f.H ? clamp(p.y, f.H - (f.y + f.h) * p.z, -f.y * p.z) : f.H / 2 * (1 - p.z); }; // kein leerer rand, solange das bild größer ist als sein rahmen
-  const most = () => clamp((web ? m.naturalWidth : 2560) / frame().w * 4, 6, 40);
+  const most = () => doc ? clamp(4000 / frame().w, 4, 16) : clamp((web ? m.naturalWidth : 2560) / frame().w * 4, 6, 40);
   const mosaic = (q, cell, f, from, high) => { // das bild in groben blöcken
     const w = Math.ceil(f.W / cell), h = Math.ceil(f.H / cell), b = blocks.getContext('2d'); if (blocks.width < w || blocks.height < h) { blocks.width = w; blocks.height = h; } b.clearRect(0, 0, blocks.width, blocks.height); b.imageSmoothingQuality = 'medium';
     b.drawImage(rough, (v.x + f.x * v.z) / cell, (v.y + f.y * v.z) / cell, f.w * v.z / cell, f.h * v.z / cell); q.save(); q.beginPath(); q.rect(0, from, f.W, high); q.clip(); q.imageSmoothingEnabled = false; q.drawImage(blocks, 0, 0, w, h, 0, 0, w * cell, h * cell); q.restore();
@@ -921,8 +921,8 @@ function picture(it, ratio) {
     box.classList.toggle('jagt', !!fx); if (busy) kick();
   };
   const kick = () => { if (!raf) { if (performance.now() - last > 100) last = performance.now() - 7; raf = requestAnimationFrame(paint); } };
-  let whole = null; const fetchAll = () => whole ??= (async () => { const n = new Image(); n.crossOrigin = 'anonymous'; n.src = web ? dm('file', it) : dm('thumb', it, 2560); await n.decode(); return n; })().catch(() => null);
-  const sharp = () => full ??= (async () => { const n = await fetchAll(); if (!n) return; if (!box.isConnected) return; m.onload = m.onerror = null; m.src = n.src; await m.decode(); box.dataset.scharf = 1; })().catch(() => {}); // das ganze bild erst, wenn jemand genauer hinsieht
+  let whole = null; let page = 0, pages = 1, wish = 0; const fetchAll = () => whole ??= (async () => { if (doc) return doc.image(page, 3400); const n = new Image(); n.crossOrigin = 'anonymous'; n.src = web ? dm('file', it) : dm('thumb', it, 2560); await n.decode(); return n; })().catch(() => null);
+  const sharp = () => full ??= (async () => { const id = wish, n = await fetchAll(); if (!n || id !== wish) return; if (!box.isConnected) return; m.onload = m.onerror = null; m.src = n.src; await m.decode(); box.dataset.scharf = 1; })().catch(() => {}); // das ganze bild erst, wenn jemand genauer hinsieht
   const still = () => { run++; clearTimeout(timer); fx = null; };
   const enhance = async () => { const id = ++run; if (!calm && !fx) fx = { t0: performance.now() }; kick(); await sharp(); if (id !== run || !box.isConnected || !m.naturalWidth) return; Object.assign(v, to); if (!calm) try { fx = { edge: edges(), t0: performance.now(), len: stage ? 1150 : 850 }; } catch { fx = null; } kick(); };
   const zoomTo = (z, px, py) => { if (!m.naturalWidth || !rough.width || stage?.moving) return; z = clamp(z, 1, most()); if (z < 1.02) z = 1; if (z === to.z) return; const closer = z > to.z, k = z / to.z; to.x = px - (px - to.x) * k; to.y = py - (py - to.y) * k; to.z = z; hold(to); still(); if (closer) { if (!calm) fx = { t0: performance.now() - (lay.hidden ? 0 : 200) }; sharp(); timer = setTimeout(enhance, 190); } kick(); };
@@ -933,12 +933,18 @@ function picture(it, ratio) {
   box.onpointerdown = e => { if (e.button || to.z === 1 || e.target.closest('button')) return; drag = [e.clientX - to.x, e.clientY - to.y]; box.setPointerCapture(e.pointerId); box.classList.add('zieht'); };
   box.onpointermove = e => { wake(); if (!drag) return; still(); to.x = e.clientX - drag[0]; to.y = e.clientY - drag[1]; hold(to); Object.assign(v, to); kick(); }; box.onpointerup = box.onpointercancel = () => { drag = null; box.classList.remove('zieht'); };
   box.ondblclick = e => { if (!e.target.closest('button')) grow(); };
-  box.onkeydown = e => { const d = { '+': 1.35, '-': 1 / 1.35, '0': 0 }[e.key]; if (d === undefined || e.ctrlKey) return; e.preventDefault(); e.stopPropagation(); wake(); zoomTo(d ? to.z * d : 1, box.clientWidth / 2, box.clientHeight / 2); };
+  box.onkeydown = e => { const s = doc && ({ PageDown: 1, PageUp: -1 }[e.key] || (stage?.box === box && { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key])); if (s) { e.preventDefault(); e.stopPropagation(); wake(); return box.turn(s); } const d = { '+': 1.35, '-': 1 / 1.35, '0': 0 }[e.key]; if (d === undefined || e.ctrlKey) return; e.preventDefault(); e.stopPropagation(); wake(); zoomTo(d ? to.z * d : 1, box.clientWidth / 2, box.clientHeight / 2); };
   new ResizeObserver(() => { if (to.z > 1 && box.isConnected) { hold(to); Object.assign(v, to); kick(); } }).observe(box);
-  const base = () => { rough.width = Math.min(1024, m.naturalWidth); rough.height = Math.max(1, Math.round(rough.width * m.naturalHeight / m.naturalWidth)); rough.getContext('2d').drawImage(m, 0, 0, rough.width, rough.height); const r = m.naturalWidth / m.naturalHeight; if (Math.abs(r / ratio - 1) > .03) { box.style.aspectRatio = r; settle(); } anim(m, [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0)' }], { duration: 600 }); };
-  m.crossOrigin = 'anonymous'; m.alt = it.name; m.draggable = false; m.onload = base; m.onerror = () => { if (!m.dataset.a && WEBPIC.test(ext(it))) { m.dataset.a = 1; m.src = dm('file', it); } else { box.remove(); settle(); } }; m.src = dm('thumb', it, 1024);
+  const base = () => { rough.width = Math.min(1024, m.naturalWidth); rough.height = Math.max(1, Math.round(rough.width * m.naturalHeight / m.naturalWidth)); rough.getContext('2d').drawImage(m, 0, 0, rough.width, rough.height); const r = m.naturalWidth / m.naturalHeight; if (Math.abs(r / ratio - 1) > .03) { box.style.aspectRatio = ratio = r; if (!stage) settle(); } anim(m, [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0)' }], { duration: 600 }); };
+  function paged() { // blättern: jede seite kommt erst klein, ganz scharf wird sie beim heranholen oder auf dem vollen schirm
+    const bar = el('div', 'lupe blaettern'), nr = el('span'), wait4 = el('p', 'lade', T('WIRD GELESEN')), btn = (t, d, label) => { const b = el('button', '', t); b.title = T(label); b.setAttribute('aria-label', b.title); b.onclick = () => box.turn(d); return b; }, prev = btn('‹', -1, 'Vorherige Seite'), next = btn('›', 1, 'Nächste Seite');
+    const face = () => { nr.textContent = `${page + 1} / ${pages}`; prev.disabled = !page; next.disabled = page === pages - 1; bar.hidden = pages < 2; };
+    const show = async k => { const id = ++wish; page = k; face(); try { const n = await doc.image(k, 1300); if (id !== wish || !box.isConnected) return; still(); Object.assign(to, { z: 1, x: 0, y: 0 }); Object.assign(v, to); m.style.transform = ''; whole = full = null; delete box.dataset.scharf; m.onload = () => { m.onload = null; wait4.remove(); base(); box.dataset.seite = k + 1; if (stage?.box === box) sharp(); }; m.src = n.src; kick(); } catch (x) { if (id === wish && box.isConnected && stage?.box !== box) { doc.end(); const p = el('p', '', T(warum(x))); p.it = it; box.replaceWith(p); settle(); } } };
+    box.turn = d => { const k = clamp(page + d, 0, pages - 1); if (k !== page && !stage?.moving) show(k); }; box.end = doc.end; box.classList.add('akte'); bar.hidden = true; bar.append(prev, nr, next); box.append(wait4, bar); doc.ready.then(d => { pages = d.pages; show(0); }, x => { if (!box.isConnected) return; doc.end(); box.replaceWith(el('p', '', T(warum(x)))); settle(); });
+  }
+  m.crossOrigin = 'anonymous'; m.draggable = false; if (doc) paged(); else { m.alt = it.name; m.onload = base; m.onerror = () => { if (!m.dataset.a && WEBPIC.test(ext(it))) { m.dataset.a = 1; m.src = dm('file', it); } else { box.remove(); settle(); } }; m.src = dm('thumb', it, 1024); }
   go.append(icon(ICON.full)); go.title = T('Vollbild'); go.setAttribute('aria-label', go.title); go.onclick = grow; fact.textContent = '×1' + (1.1).toLocaleString(LOC)[1] + '0'; tag.append(el('b', '', 'ENHANCE'), fact, go); lay.hidden = true;
-  box.tabIndex = 0; box.title = T('Mausrad vergrößert, Ziehen verschiebt, Doppelklick füllt den Schirm'); box.style.aspectRatio = ratio; box.it = it; box.append(m, lay, tag); return box;
+  box.tabIndex = 0; box.title = T('Mausrad vergrößert, Ziehen verschiebt, Doppelklick füllt den Schirm'); box.style.aspectRatio = ratio; box.it = it; box.prepend(m, lay, tag); return box;
 }
 
 function player(it, video) {
@@ -984,7 +990,8 @@ function park(box) {
 }
 function look(n) {
   if (stage) { stage.next = n; return; } // auf dem vollen schirm bleibt die tafel, wie sie ist
-  const p = $('#panel'), change = n !== sel; sel = n; const was = p.querySelector('.player'), old = p.querySelector('.bild'), shot = old && n?.item && old.it.path === n.item.path && old.it.mtime === n.item.mtime ? old : null; let same = null;
+  const p = $('#panel'), change = n !== sel; sel = n; const was = p.querySelector('.player'), old = p.querySelector('.bild, .blatt'), shot = old && n?.item && old.it.path === n.item.path && old.it.mtime === n.item.mtime ? old : null; let same = null;
+  if (old?.end) queueMicrotask(() => { if (!old.isConnected) old.end(); });
   if (was) { if (n?.item?.path === was.it.path) same = was; else if (was.m.paused || was.m.ended) hush(was.m); else park(was); } if (deck && n?.item?.path === deck.it.path) { same = deck.box; deck = null; $('#deck').hidden = true; }
   const list = [...marked.values()];
   if (!n && !list.length) { p.hidden = true; p.replaceChildren(); $('#meters').classList.remove('weg'); return; }
@@ -996,10 +1003,12 @@ function look(n) {
     btn('KOPIEREN', () => take(list), 'main'); btn('LÖSCHEN', () => remove(list)); btn('AUFHEBEN', () => { marked.clear(); look(null); settle(); }); b.append(act);
     p.className = 'tafel'; p.replaceChildren(f);
   } else {
-    const it = n.item, k = kind(it), e = ext(it), isText = TEXT.test(e) && !it.dir, { f, b } = tafel(isText ? 'FILE DATA' : it.dir ? 'DIRECTORY' : 'EXTRACTED FILE');
+    const it = n.item, k = kind(it), e = ext(it), sheet = !it.dir && TABELLE.test(e), isText = (TEXT.test(e) || e === 'doc') && !it.dir && !sheet, { f, b } = tafel(isText ? 'FILE DATA' : it.dir ? 'DIRECTORY' : 'EXTRACTED FILE');
     const h = el('h2', '', it.name); h.prepend(el('small', '', it.dir ? T('EIN ORDNER') : `${T(k)}  /  ${e.toUpperCase() || T('OHNE ENDUNG')}`)); const v = el('div', 'view'); b.append(h, v);
     const facts = [...(it.dir ? [] : [['UMFANG', size(it.size)]]), ['GEÄNDERT', when(it.mtime)], ['PFAD', it.path]];
-    if (isText) { const pre = el('pre', '', '…'); v.append(pre); api.text(it.path).then(t => { if (sel !== n) return; pre.textContent = (t.text || T('(LEER)')) + (t.cut ? '\n…' : ''); anim(pre, [{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0)' }], { duration: 700, easing: 'steps(18)' }); }, x => (pre.textContent = T(x.message))); b.append(bars(facts)); }
+    if (isText) { const pre = el('pre', '', '…'); v.append(pre); (e === 'doc' ? altText(it) : api.text(it.path)).then(t => { if (sel !== n) return; pre.textContent = (t.text || T('(LEER)')) + (t.cut ? '\n…' : ''); anim(pre, [{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0)' }], { duration: 700, easing: 'steps(18)' }); }, x => (pre.textContent = T(x.message))); b.append(bars(facts)); }
+    else if (sheet) { v.append(shot || tabelle(it)); b.append(bars(facts)); }
+    else if (!it.dir && SEITEN.test(e)) { v.append(shot || picture(it, .707, akte(it))); b.append(bars(facts)); }
     else if (k === 'BILDER') { const im = thumb(it); v.append(shot || picture(it, im ? im.naturalWidth / im.naturalHeight : 1.5)); b.append(bars(facts)); }
     else {
       if (PLAYS.test(e)) v.append(same?.m.isConnected && !same.m.error ? same : player(it, k === 'VIDEOS'));
@@ -1009,7 +1018,7 @@ function look(n) {
     if (it.dir) { btn('ÖFFNEN', () => open(n), 'main'); btn('IN NEUEM TAB', () => openTab(n, true)); if (!isList(n)) btn('ALS LISTE', () => toggleList(n)); } else btn('ÖFFNEN', () => api.open(it.path).catch(x => note(x.message)), 'main');
     btn('KOPIEREN', () => take([it])); btn('UMBENENNEN', () => rename(it)); btn('EXPLORER', () => api.reveal(it.path)); btn('LÖSCHEN', () => remove([it]));
     if (!it.dir) api.visit(it.path);
-    b.append(act); p.className = 'tafel' + (isText ? ' cy' : ''); p.replaceChildren(f);
+    b.append(act); p.className = 'tafel' + (isText ? ' cy' : '') + (sheet ? ' breit' : ''); p.replaceChildren(f);
   }
   p.hidden = false; if (same) { $('#deck').replaceChildren(); same.ink?.(); showList(); }
   if (change) anim(p, [{ clipPath: 'inset(-20px 100% 96% -20px)', opacity: 0 }, { clipPath: 'inset(-20px -20px 94% -20px)', opacity: 1, offset: .38 }, { clipPath: 'inset(-20px)', opacity: 1 }], { duration: 720, delay: n ? 240 : 0 });
@@ -1161,6 +1170,7 @@ addEventListener('keydown', e => {
     else if (k === 'a' && dirNode()) { e.preventDefault(); const l = cur().type === 'group' ? cur().items : itemsOf(dirNode()); l.forEach(i => marked.set(i.path, i)); look(null); settle(); } return;
   }
   if (sheetOf && !(e.target.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) && !e.target.closest?.('.track') && listKey(e)) return;
+  if (/^Page(Up|Down)$/.test(e.key) && $('#panel .akte')) { e.preventDefault(); return $('#panel .akte').turn(e.key === 'PageDown' ? 1 : -1); }
   if (e.key === 'Backspace') { e.preventDefault(); return back(); }
   if (e.key === 'F2' && it.length === 1) return void rename(it[0]); if (e.key === 'Delete' && it.length) return void remove(it);
   if (e.target.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) return;

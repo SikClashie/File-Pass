@@ -282,7 +282,8 @@ async function thumb(p, size, version) {
 
 const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp', '.avif': 'image/avif',
   '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.flac': 'audio/flac', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.m4a': 'audio/mp4', '.aac': 'audio/aac',
-  '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/mp4', '.mkv': 'video/x-matroska' };
+  '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/mp4', '.mkv': 'video/x-matroska', '.pdf': 'application/pdf',
+  ...Object.fromEntries(['docx', 'docm', 'doc', 'pptx', 'pptm', 'ppsx', 'xlsx', 'xlsm', 'xlsb', 'xls', 'ods'].map(e => ['.' + e, 'application/octet-stream'])) };
 
 async function serve(req) {
   const u = new URL(req.url);
@@ -291,6 +292,10 @@ async function serve(req) {
     if (u.host === 'thumb') {
       const buf = await thumb(p, Math.min(2560, Number(u.searchParams.get('s')) || 400), u.searchParams.get('v'));
       return new Response(buf, { headers: { 'access-control-allow-origin': '*', 'content-type': 'image/jpeg', 'cache-control': 'max-age=3600' } });
+    }
+    if (u.host === 'lib') { // schriften und zeichentabellen der pdf-anzeige, nur aus diesen beiden ordnern
+      const m = /^\/(cmaps|fonts)\/([\w-]+\.\w+)$/.exec(u.pathname); if (!m) return new Response('', { status: 404 });
+      return new Response(await fsp.readFile(path.join(__dirname, 'lib', 'pdf', m[1], m[2])), { headers: { 'access-control-allow-origin': '*' } });
     }
     const type = MIME[path.extname(p).toLowerCase()];
     if (u.host !== 'file' || !type) return new Response('', { status: 404 });

@@ -19,6 +19,7 @@ Get the zip from [Releases](https://github.com/SikClashie/File-Pass/releases), e
 - **Folder tree:** every folder opens as a new branch. Large folders are grouped, by artist for music and alphabetically otherwise.
 - **List view:** switch any folder to a classic sortable list. The choice is remembered per folder.
 - **Previews:** images, text, audio and video right next to the file.
+- **Documents:** PDF, Word and PowerPoint page by page, Excel and CSV as a table with sheets. Works without Office and offline. PowerPoint is simplified, charts are shown as placeholders, and old `.doc` files as plain text.
 - **Enhance:** scroll into a preview image and it breaks into blocks, gets scanned and comes back sharp.
 - **Music and video:** built-in player with waveform seeking and a live spectrum or oscilloscope. Playback continues while you browse.
 - **Search:** filters the open folder instantly and searches all subfolders, or every drive from HOME.
@@ -46,7 +47,8 @@ Get the zip from [Releases](https://github.com/SikClashie/File-Pass/releases), e
 | Drag a file onto a folder (tree view) | Copy or move |
 | Drag a folder to the bottom right, "+ PIN" | Pin it. × only removes the shortcut |
 | Hover a group | List its contents, click a name to jump there |
-| Image preview: wheel, drag, double-click | Zoom, pan, full screen |
+| Image or document preview: wheel, drag, double-click | Zoom, pan, full screen |
+| Page Up, Page Down in a document | Previous, next page. Arrow keys work in full screen |
 | Video: click, double-click, Space | Play or pause, full screen |
 | Drag the background, wheel | Pan, zoom |
 | Ctrl+click, Space | Select several |
@@ -71,6 +73,7 @@ npm start
 |---|---|
 | `src/main.js` | File access |
 | `src/app.js` | Tree, panels and input |
+| `src/akten.js`, `src/akten-worker.js` | Document previews |
 | `src/style.css` | Panels and frame |
 | `src/sprache.js` | Translations |
 | `test/drive.js` | Drives the real program with generated files: `npx electron test/drive.js <output folder> 1500x900 <part>`, parts are listed at the top of the file |
@@ -80,6 +83,8 @@ Code comments are in German.
 ## License
 
 [MIT](LICENSE). You may use, change and share File-Pass, including commercially, as long as you keep the copyright and license notice.
+
+Bundled libraries in `src/lib`, each with its license file: [PDF.js](https://github.com/mozilla/pdf.js) (Apache 2.0), [SheetJS](https://sheetjs.com) (Apache 2.0), [docx-preview](https://github.com/VolodymyrBaydalka/docxjs) (Apache 2.0), [JSZip](https://stuk.github.io/jszip/) (MIT).
 
 If you use File-Pass or parts of it in your own project, I would be happy about a visible mention, for example "Based on File-Pass by SikClashie" with a link to this page. This is a friendly request, not a condition of the license.
 
