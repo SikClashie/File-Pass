@@ -39,11 +39,18 @@ const TEXTE = {
   'TONBILD': ['SOUND DISPLAY', 'サウンド表示'], 'Beim Abspielen von Ton und Video': ['While audio or video is playing', '音声やビデオの再生中に表示'], 'RAHMEN': ['FRAME', 'フレーム'], 'SCOPE': ['SCOPE', 'スコープ'], 'BEIDES': ['BOTH', '両方'], 'Gemerkte Ordner': ['Pinned folders', 'ピン留めしたフォルダー'],
   // meldungen aus dem hauptprozess
   'dieser name geht unter windows nicht.': ['Windows does not allow this name.', 'この名前は Windows では使えません。'], 'es läuft schon ein kopiervorgang.': ['A copy is already running.', 'すでにコピーを実行中です。'], 'ein ordner passt nicht in sich selbst.': ['A folder cannot go into itself.', 'フォルダーをそれ自身の中には入れられません。'], 'verschieben geht nur innerhalb eines laufwerks.': ['Moving only works within one drive.', '移動は同じドライブ内でのみ可能です。'], 'den namen gibt es schon.': ['This name already exists.', 'その名前はすでに存在します。'],
+  'dieser name geht nicht.': ['This name is not allowed.', 'この名前は使えません。'], 'zugriff verweigert.': ['Access denied.', 'アクセスが拒否されました。'],
   'windows verweigert den zugriff.': ['Windows denies access.', 'Windows がアクセスを拒否しました。'], 'das gibt es nicht mehr.': ['This no longer exists.', 'もう存在しません。'], 'die datei ist gerade in benutzung.': ['The file is in use.', 'ファイルは使用中です。'], 'das laufwerk ist voll.': ['The drive is full.', 'ドライブの空き容量がありません。'],
+};
+// unter linux heißen ein paar dinge anders: [deutsch, englisch, japanisch]
+const LINUX = {
+  'WIE WINDOWS': ['WIE SYSTEM', 'SAME AS SYSTEM', 'システムに合わせる'], 'EXPLORER': ['DATEIMANAGER', 'FILE MANAGER', 'ファイルマネージャー'],
+  'Auf Lieder und Videos: hier abspielen oder mit dem Windows-Programm öffnen': ['Auf Lieder und Videos: hier abspielen oder mit dem Standardprogramm öffnen', 'On music and videos: play here or open in the default app', '音楽とビデオ：ここで再生、または既定のアプリで開く'],
 };
 let LANG = 'de', LOC = 'de-DE';
 const missed = new Set(); // für den test: texte ohne übersetzung
 function T(s, ...v) {
+  if (!window.api?.win && LINUX[s]) return LINUX[s][{ de: 0, en: 1 }[LANG] ?? 2];
   const q = TEXTE[s]; if (!q) missed.add(s); if (LANG === 'de' && s === 'EIN ORDNER') return 'ORDNER'; // auf englisch und japanisch ist die einzahl ein eigenes wort
   if (q && LANG !== 'de') s = q[LANG === 'en' ? 0 : 1];
   return v.length ? s.replace(/\{(\d)\}/g, (_, i) => v[i]) : s;

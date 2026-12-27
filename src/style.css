@@ -1,7 +1,7 @@
 :root { --on: #38322f; --paper: #fff; --tafel: 253,252,253; --shade: rgba(56,50,47,.13); --edge: rgba(56,50,47,.38); --blank: #e9e8eb; --ink: #38322f; --cy: #4ce7f3; --blue: #8f9bd8; --grey: #8d8986; --line: #b9b6b3; --out: cubic-bezier(.16,1,.3,1); }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; overflow: hidden; background: #16181c; color: var(--ink); }
-body { font: 500 13px/1.35 Bahnschrift, "Segoe UI", "Yu Gothic UI", sans-serif; font-stretch: 85%; user-select: none; cursor: default; }
+body { font: 500 13px/1.35 Bahnschrift, "Segoe UI", "Yu Gothic UI", "Noto Sans", "Noto Sans CJK JP", Ubuntu, Cantarell, sans-serif; font-stretch: 85%; user-select: none; cursor: default; }
 button, input { font: inherit; font-stretch: inherit; color: inherit; background: none; border: 0; outline: 0; cursor: default; }
 [hidden] { display: none !important; }
 ::selection { background: var(--cy); color: var(--on); }

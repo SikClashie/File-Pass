@@ -1,10 +1,10 @@
 # File-Pass
 
-A file manager for Windows that draws your folders as a growing tree of branches. Its look is based on the user interface of the PCs in the anime *Psycho-Pass*.
+A file manager for Windows and Linux that draws your folders as a growing tree of branches. Its look is based on the user interface of the PCs in the anime *Psycho-Pass*.
 
 It is made for anyone who would like a different UI experience for a change, and for fans of sci-fi and cyberpunk.
 
-> **This is a UI experiment, not a complete file manager.** Browsing, previews, search, copying, moving and renaming work on your real files. Other things are missing or simplified, for example deleting is only a demo. Keep Windows Explorer around for everything else.
+> **This is a UI experiment, not a complete file manager.** Browsing, previews, search, copying, moving and renaming work on your real files. Other things are missing or simplified, for example deleting is only a demo. Keep your regular file manager around for everything else.
 
 ![Folder tree with a text preview](docs/tree.png)
 ![Photo folder with an image preview](docs/preview.png)
@@ -32,7 +32,7 @@ Get the zip from [Releases](https://github.com/SikClashie/File-Pass/releases), e
 - **Delete is only a demo for now.** Entries disappear from the view, nothing is removed from disk.
 - Copy, move and rename never overwrite anything.
 - File-Pass sends nothing over the network. The coffee cup in the settings opens a Ko-fi page in your browser, and only when you click it.
-- Settings and recently opened files are stored in `%APPDATA%\File-Pass\einstellungen.json`.
+- Settings and recently opened files are stored in `%APPDATA%\File-Pass\einstellungen.json` on Windows and in `~/.config/File-Pass/einstellungen.json` on Linux.
 
 ## Controls
 
@@ -51,6 +51,7 @@ Get the zip from [Releases](https://github.com/SikClashie/File-Pass/releases), e
 | Page Up, Page Down in a document | Previous, next page. Arrow keys work in full screen |
 | Video: click, double-click, Space | Play or pause, full screen |
 | Drag the background, wheel | Pan, zoom |
+| Touchpad: two fingers, pinch | Pan, zoom (also in the image preview). Ctrl+Plus/Minus zooms at the pointer |
 | Ctrl+click, Space | Select several |
 | Just type, Ctrl+F | Search |
 | Ctrl+C, Ctrl+V | Copy, paste |
@@ -58,9 +59,34 @@ Get the zip from [Releases](https://github.com/SikClashie/File-Pass/releases), e
 | Ctrl+, | Settings |
 | Esc, Backspace, mouse back button | Back |
 
+## Linux
+
+File-Pass also runs on Linux (tested target: x64 with GNOME). The differences:
+
+- **Drives** are `/` and everything mounted under `/media`, `/run/media` and `/mnt`.
+- **Hidden** means names starting with a dot.
+- **Recent files** come from `~/.local/share/recently-used.xbel`, which most desktop programs share.
+- **Thumbnails** come from the system thumbnail cache and the installed thumbnailers (`/usr/share/thumbnailers`), the same ones your file manager uses. Without a thumbnailer only JPG and PNG get a thumbnail.
+- **Moving** between drives is refused, as on Windows: it would mean copying and then deleting, and File-Pass deletes nothing.
+- Bahnschrift is a Windows font, so Linux falls back to Noto Sans.
+- **Pinch to zoom** works directly in a Wayland session. Under X11 the touchpad gesture never reaches the program; there, File-Pass zooms on Ctrl+Plus / Ctrl+Minus at the pointer, and touchégg (preinstalled on Zorin OS, for example) can send those keys. Add this to `~/.config/touchegg/touchegg.conf`, inside `<touchégg>`:
+
+  ```xml
+  <application name="file-pass">
+    <gesture type="PINCH" fingers="2" direction="IN">
+      <action type="SEND_KEYS"><repeat>true</repeat><modifiers>Control_L</modifiers><keys>KP_Subtract</keys><decreaseKeys>KP_Add</decreaseKeys></action>
+    </gesture>
+    <gesture type="PINCH" fingers="2" direction="OUT">
+      <action type="SEND_KEYS"><repeat>true</repeat><modifiers>Control_L</modifiers><keys>KP_Add</keys><decreaseKeys>KP_Subtract</decreaseKeys></action>
+    </gesture>
+  </application>
+  ```
+
+`npm run build:linux` writes the program to `programm/File-Pass-linux-x64/File-Pass`.
+
 ## Run from source
 
-Requires Windows 10 or 11 and Node.js.
+Requires Windows 10 or 11 or Linux, and Node.js.
 
 ```
 npm install

@@ -6,6 +6,13 @@ const fs = require('fs');
 const fsp = fs.promises;
 const { Readable } = require('stream');
 const { execFile } = require('child_process');
+const os = require('os');
+const crypto = require('crypto');
+const { pathToFileURL, fileURLToPath } = require('url');
+
+// läuft auf windows und linux. alles, was nur eines der beiden kennt, hängt an WIN
+const WIN = process.platform === 'win32';
+const key = p => (WIN ? p.toLowerCase() : p); // windows unterscheidet groß und klein in namen nicht, linux schon
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'dm', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
@@ -40,6 +47,8 @@ async function entry(full, name = path.basename(full)) {
 // node kennt das windows-merkmal „versteckt“ nicht. der ordner geht als arbeitsordner mit, nie als text in die befehlszeile
 const cmd = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe');
 function hiddenIn(dir) {
+  // unter linux ist versteckt, was mit einem punkt beginnt
+  if (!WIN) return fsp.readdir(dir).then(n => new Set(n.filter(x => x.startsWith('.'))), () => new Set());
   if (dir.startsWith('\\\\')) return Promise.resolve(new Set()); // netzpfade kann cmd nicht als arbeitsordner
   return timeout(new Promise(res => execFile(cmd, ['/d', '/u', '/c', 'dir /a:h /b'], { cwd: dir, windowsHide: true, encoding: 'buffer', maxBuffer: 1 << 24 },
     (_e, out) => res(new Set((out || Buffer.alloc(0)).toString('utf16le').split(/\r?\n/).filter(Boolean))))), 1500, new Set());
@@ -76,7 +85,35 @@ function labels() {
   return volumeLabels;
 }
 
+// linux: die wurzel und alles, was unter /media, /run/media oder /mnt eingehängt ist
+const unOctal = s => s.replace(/\\(\d{3})/g, (_, o) => String.fromCharCode(parseInt(o, 8))).replace(/\\x([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+async function diskLabels() {
+  const dir = '/dev/disk/by-label', m = {};
+  let names = []; try { names = await fsp.readdir(dir); } catch {}
+  await Promise.all(names.map(async n => { try { m[await fsp.realpath(path.join(dir, n))] = unOctal(n); } catch {} }));
+  return m;
+}
+async function linuxDrives() {
+  let mounts = ''; try { mounts = await fsp.readFile('/proc/self/mounts', 'utf8'); } catch {}
+  const seen = new Set(), found = [];
+  for (const l of mounts.split('\n')) {
+    const [dev, mp0] = l.split(' '); if (!mp0) continue; const mp = unOctal(mp0);
+    if (seen.has(mp) || (mp !== '/' && !/^\/(media|mnt|run\/media)\//.test(mp))) continue;
+    seen.add(mp); found.push({ dev: unOctal(dev), mp });
+  }
+  const [lab, stats] = await Promise.all([
+    timeout(diskLabels(), 2500, {}),
+    Promise.all(found.map(f => timeout(fsp.statfs(f.mp), 1800, null))),
+  ]);
+  return (await Promise.all(found.map(async (f, i) => {
+    const s = stats[i]; if (!s || !s.blocks) return null;
+    const dev = await fsp.realpath(f.dev).catch(() => f.dev);
+    return { letter: f.mp === '/' ? '/' : path.basename(f.mp), path: f.mp, total: s.blocks * s.bsize, free: s.bavail * s.bsize, label: lab[dev] || (f.mp === '/' ? '' : path.basename(f.mp)) };
+  }))).filter(Boolean);
+}
+
 async function drives() {
+  if (!WIN) return linuxDrives();
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
   const [lab, stats] = await Promise.all([
     timeout(labels(), 2500, {}),
@@ -88,7 +125,35 @@ async function drives() {
   return stats.filter(Boolean).map(d => ({ ...d, label: lab[d.letter] || '' }));
 }
 
+// linux: die liste, die gtk und die meisten programme gemeinsam führen
+async function linuxRecent() {
+  let xml = ''; try { xml = await fsp.readFile(path.join(os.homedir(), '.local', 'share', 'recently-used.xbel'), 'utf8'); } catch {}
+  const attr = (tag, n) => (new RegExp(`\\s${n}="([^"]*)"`).exec(tag) || [])[1];
+  const out = [];
+  for (const m of xml.matchAll(/<bookmark\s[^>]*>/g)) {
+    const href = (attr(m[0], 'href') || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+    if (!href.startsWith('file://')) continue;
+    let p; try { p = fileURLToPath(href); } catch { continue; }
+    const t = Math.max(Date.parse(attr(m[0], 'modified')) || 0, Date.parse(attr(m[0], 'visited')) || 0);
+    out.push({ p, t });
+  }
+  return out.sort((a, b) => b.t - a.t).slice(0, 70);
+}
+
 async function recent() {
+  if (!WIN) {
+    const seen = new Set();
+    const found = await Promise.all((await linuxRecent()).map(async l => {
+      if (seen.has(l.p)) return null; seen.add(l.p);
+      const e = await timeout(entry(l.p), 1500, null);
+      return e && !e.dir ? { ...e, used: l.t } : null;
+    }));
+    const own = await Promise.all(settings.seen.map(async s => {
+      if (seen.has(s.path)) return null;
+      const e = await timeout(entry(s.path), 1500, null); return e && { ...e, used: s.t };
+    }));
+    return [...found, ...own].filter(Boolean).sort((a, b) => b.used - a.used).slice(0, 24);
+  }
   const dir = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Recent');
   let names = [];
   try { names = (await fsp.readdir(dir)).filter(n => n.toLowerCase().endsWith('.lnk')); } catch {}
@@ -141,6 +206,10 @@ const exists = p => fsp.lstat(p).then(() => true, e => { if (e.code === 'ENOENT'
 
 function checkName(name) {
   const n = String(name).trim();
+  if (!WIN) { // linux verbietet nur den schrägstrich und das nullzeichen
+    if (!n || n === '.' || n === '..' || /[/\x00]/.test(n)) throw new Error('dieser name geht nicht.');
+    return n;
+  }
   if (!n || /[<>:"/\\|?*\x00-\x1f]/.test(n) || /[. ]$/.test(n) || /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(n))
     throw new Error('dieser name geht unter windows nicht.');
   return n;
@@ -192,12 +261,14 @@ async function drop({ sources, dest, mode }) {
       if (st.isDirectory() && inside(dest, s)) throw new Error('ein ordner passt nicht in sich selbst.');
     }
     if (mode === 'move') {
+      // verschieben ist nur umbenennen. über laufwerksgrenzen hieße das kopieren und löschen, und gelöscht wird hier nichts
+      const destDev = WIN ? null : (await fsp.stat(dest)).dev;
       for (const s of sources) {
-        if (path.parse(path.resolve(s)).root.toLowerCase() !== path.parse(path.resolve(dest)).root.toLowerCase())
-          throw new Error('verschieben geht nur innerhalb eines laufwerks.');
+        const other = WIN ? path.parse(path.resolve(s)).root.toLowerCase() !== path.parse(path.resolve(dest)).root.toLowerCase() : (await fsp.lstat(s)).dev !== destDev;
+        if (other) throw new Error('verschieben geht nur innerhalb eines laufwerks.');
       }
       for (const s of sources) {
-        if (path.resolve(path.dirname(s)).toLowerCase() === path.resolve(dest).toLowerCase()) continue;
+        if (key(path.resolve(path.dirname(s))) === key(path.resolve(dest))) continue;
         const st = await fsp.stat(s);
         const t = await freeName(dest, path.basename(s), st.isDirectory());
         await fsp.rename(s, t);
@@ -267,11 +338,66 @@ async function slot(fn) {
   active++;
   try { return await fn(); } finally { active--; waiting.pop()?.(); }
 }
+// linux: electron hat dort kein createThumbnailFromPath. erst der vorschau-cache des systems, dann die thumbnailer des systems, zuletzt electron selbst (nur jpg und png)
+const TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', avif: 'image/avif', tif: 'image/tiff', tiff: 'image/tiff',
+  heic: 'image/heic', heif: 'image/heif', svg: 'image/svg+xml', psd: 'image/vnd.adobe.photoshop', arw: 'image/x-sony-arw', cr2: 'image/x-canon-cr2', cr3: 'image/x-canon-cr3', nef: 'image/x-nikon-nef',
+  dng: 'image/x-adobe-dng', raf: 'image/x-fuji-raf', orf: 'image/x-olympus-orf', rw2: 'image/x-panasonic-rw2', mp4: 'video/mp4', m4v: 'video/x-m4v', mov: 'video/quicktime', mkv: 'video/x-matroska',
+  webm: 'video/webm', avi: 'video/x-msvideo', wmv: 'video/x-ms-wmv', mpg: 'video/mpeg', mpeg: 'video/mpeg', mts: 'video/mp2t', m2ts: 'video/mp2t', pdf: 'application/pdf', epub: 'application/epub+zip' };
+let thumbnailers = null;
+function loadThumbnailers() {
+  if (thumbnailers) return thumbnailers;
+  thumbnailers = {};
+  const dirs = [path.join(os.homedir(), '.local', 'share', 'thumbnailers'), '/usr/local/share/thumbnailers', '/usr/share/thumbnailers'];
+  for (const d of dirs) {
+    let names = []; try { names = fs.readdirSync(d).filter(n => n.endsWith('.thumbnailer')); } catch {}
+    for (const n of names) {
+      let text = ''; try { text = fs.readFileSync(path.join(d, n), 'utf8'); } catch { continue; }
+      const exec = /^Exec=(.*)$/m.exec(text)?.[1], types = /^MimeType=(.*)$/m.exec(text)?.[1];
+      if (!exec || !types) continue;
+      const argv = [...exec.matchAll(/"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+)/g)].map(m => m[1] ?? m[2] ?? m[3]);
+      for (const t of types.split(';').filter(Boolean)) thumbnailers[t] ??= argv;
+    }
+  }
+  return thumbnailers;
+}
+// wie glib die adresse einer datei schreibt, davon hängt der name im cache ab
+const fileUri = p => 'file://' + p.split('/').map(s => encodeURIComponent(s).replace(/%(24|26|2B|2C|3B|3D|3A|40)/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))).join('/');
+async function cachedThumb(p, size) {
+  const st = await fsp.stat(p), name = crypto.createHash('md5').update(fileUri(p)).digest('hex') + '.png';
+  for (const [dir, px] of [['normal', 128], ['large', 256], ['x-large', 512], ['xx-large', 1024]]) {
+    if (px < size) continue;
+    const f = path.join(os.homedir(), '.cache', 'thumbnails', dir, name);
+    let buf; try { buf = await fsp.readFile(f); } catch { continue; }
+    const mt = /Thumb::MTime\0(\d+)/.exec(buf.toString('latin1'))?.[1];
+    if (mt && +mt !== Math.floor(st.mtimeMs / 1000)) continue; // veraltet
+    const img = nativeImage.createFromBuffer(buf); if (!img.isEmpty()) return img;
+  }
+  return null;
+}
+let tmpDir = null;
+async function systemThumb(p, size) {
+  const argv = loadThumbnailers()[TYPES[path.extname(p).slice(1).toLowerCase()]];
+  if (!argv) return null;
+  tmpDir ??= await fsp.mkdtemp(path.join(os.tmpdir(), 'file-pass-'));
+  const out = path.join(tmpDir, crypto.randomUUID() + '.png');
+  const args = argv.slice(1).map(a => a.replace(/%[iousn%]/g, c => ({ '%i': p, '%o': out, '%u': fileUri(p), '%s': String(size), '%n': '', '%%': '%' })[c]));
+  try {
+    await new Promise((res, rej) => execFile(argv[0], args, { timeout: 15000 }, e => (e ? rej(e) : res())));
+    const img = nativeImage.createFromPath(out);
+    return img.isEmpty() ? null : img;
+  } catch { return null; } finally { fsp.unlink(out).catch(() => {}); } // nur die eigene, vorübergehende datei
+}
+const fit = (img, size) => { const { width: w, height: h } = img.getSize(), k = size / Math.max(w, h); return k < 1 ? img.resize({ width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k)), quality: 'good' }) : img; };
+async function linuxThumb(p, size) {
+  const img = await cachedThumb(p, size).catch(() => null) || await systemThumb(p, size) || nativeImage.createFromPath(p);
+  return fit(img, size);
+}
+
 async function thumb(p, size, version) {
   const key = `${p}|${size}|${version}`;
   if (thumbs.has(key)) { const v = thumbs.get(key); thumbs.delete(key); thumbs.set(key, v); return v; }
   const buf = await slot(async () => {
-    const img = await nativeImage.createThumbnailFromPath(path.normalize(p), { width: size, height: size });
+    const img = WIN ? await nativeImage.createThumbnailFromPath(path.normalize(p), { width: size, height: size }) : await linuxThumb(p, size);
     if (img.isEmpty()) throw new Error('leer');
     return img.toJPEG(85);
   });
@@ -318,7 +444,8 @@ function handle(name, fn) {
   ipcMain.handle(name, async (_e, arg) => {
     try { return { ok: await fn(arg) }; }
     catch (e) {
-      const known = { EPERM: 'windows verweigert den zugriff.', EACCES: 'windows verweigert den zugriff.', ENOENT: 'das gibt es nicht mehr.', EBUSY: 'die datei ist gerade in benutzung.', ENOSPC: 'das laufwerk ist voll.', EEXIST: 'den namen gibt es schon.', EXDEV: 'verschieben geht nur innerhalb eines laufwerks.' };
+      const deny = WIN ? 'windows verweigert den zugriff.' : 'zugriff verweigert.';
+      const known = { EPERM: deny, EACCES: deny, ENOENT: 'das gibt es nicht mehr.', EBUSY: 'die datei ist gerade in benutzung.', ENOSPC: 'das laufwerk ist voll.', EEXIST: 'den namen gibt es schon.', EXDEV: 'verschieben geht nur innerhalb eines laufwerks.' };
       return { error: known[e.code] || e.message || String(e) };
     }
   });
@@ -344,6 +471,8 @@ handle('tongue', l => { copyWord = { en: 'copy', ja: 'コピー' }[l] || 'kopie'
 let hunting = 0;
 handle('unsearch', () => { hunting = 0; });
 handle('search', async ({ id, q, dirs, deep }) => {
+  // linux: von der wurzel aus nicht in /proc, /sys und co., und nicht in laufwerke, die ohnehin eigens durchsucht werden
+  const skip = WIN ? new Set() : new Set(['/proc', '/sys', '/dev', '/run', '/snap', '/tmp', '/var/lib', ...dirs]);
   hunting = id; q = q.toLowerCase(); const queue = dirs.map(p => ({ p, l: 0 })), veil = new Map(); let at = 0, busy = 0, total = 0, items = [], last = Date.now();
   const tell = done => { if (hunting !== id) return; last = Date.now(); win?.webContents.send('found', { id, items, done, seen: at }); items = []; };
   const hid = dir => { if (!veil.has(dir)) veil.set(dir, hiddenIn(dir)); return veil.get(dir); };
@@ -356,7 +485,7 @@ handle('search', async ({ id, q, dirs, deep }) => {
       try {
         for (const d of await fsp.readdir(n.p, { withFileTypes: true })) {
           if (hunting !== id || total >= 300) break; if (HIDDEN.test(d.name) || d.name.startsWith('~$') || d.isSymbolicLink()) continue; const full = path.join(n.p, d.name);
-          if (d.isDirectory()) queue.push({ p: full, l: n.l + 1, up: n });
+          if (d.isDirectory() && !skip.has(full)) queue.push({ p: full, l: n.l + 1, up: n });
           if ((deep && !n.l) || !d.name.toLowerCase().includes(q)) continue;
           if (!settings.hidden && (await off(n) || (await hid(n.p)).has(d.name))) { if (n.off) break; continue; }
           total++; items.push({ name: d.name, path: full, dir: d.isDirectory() }); if (Date.now() - last > 150) tell(false);
@@ -375,7 +504,7 @@ handle('mkdir', async ({ dir, name }) => { const p = path.join(dir, checkName(na
 handle('rename', async ({ from, name }) => {
   const to = path.join(path.dirname(from), checkName(name));
   if (to === from) return to;
-  if (to.toLowerCase() !== from.toLowerCase() && await exists(to)) throw new Error('den namen gibt es schon.');
+  if (key(to) !== key(from) && await exists(to)) throw new Error('den namen gibt es schon.');
   await fsp.rename(from, to);
   return to;
 });
@@ -400,7 +529,7 @@ function createWindow(extra = {}) {
     width: 1360, height: 820, minWidth: 720, minHeight: 520,
     backgroundColor: '#16181c',
     titleBarStyle: 'hidden', titleBarOverlay: overlay(), show: false,
-    icon: path.join(__dirname, 'icon.ico'),
+    icon: path.join(__dirname, WIN ? 'icon.ico' : 'icon.png'),
     ...extra,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, ...(extra.webPreferences || {}) },
   });
