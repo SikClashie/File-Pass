@@ -30,7 +30,7 @@ async function loadNet(h) {
 let dive = null;
 const LONG = 860, ease = v => v * v * (3 - 2 * v);
 async function plunge() { // zur anderen ebene. jeder tab merkt sich, wo er auf beiden stand
-  if (!layered() || closeAsk || stage || dive) return; cur().keep = null; token++; showNames(null); closeFind(true); marked.clear(); look(null); hover = null; drag = null;
+  if (!layered() || closeAsk || stage || dive && performance.now() - dive.t0 < LONG + 400) return; cur().keep = null; token++; showNames(null); closeFind(true); marked.clear(); look(null); hover = null; drag = null;
   const shot = calm ? null : snapshot(), o = tab.other || {}; dying.clear(); tab.other = { home, path, cam: { ...cam } };
   home = tab.home = o.home || newTree(!home.net); path = tab.path = o.path || [home]; room = 0; if (o.cam) Object.assign(cam, o.cam);
   dive = calm ? null : { t0: performance.now(), deep: !!home.net, shot }; regrow(); feed('LAYER', home.net ? '01 > 02' : '02 > 01');
@@ -68,7 +68,7 @@ function seat() { // der platz mit den wenigsten knoten darauf. gewechselt wird 
   const best = load.indexOf(Math.min(...load)); if (far.spot < 0 || load[best] < load[far.spot] - .5) far.spot = best; far.cover = load[far.spot] >= 1 ? .4 : 1;
 }
 function farTree() {
-  if (!layered() || !home) return; if (now - far.at > 350) { far.at = now; const first = far.spot < 0; seat(); if (first) { far.x = SPOTS[far.spot][0] * vw(); far.y = SPOTS[far.spot][1] * vh(); } }
+  if (!layered() || !home) return; if (far.spot < 0 || now - far.at > 350) { far.at = now; const first = far.spot < 0; seat(); if (first) { far.x = SPOTS[far.spot][0] * vw(); far.y = SPOTS[far.spot][1] * vh(); } }
   const [a, b] = SPOTS[far.spot], X = a * vw() - clamp((cam.x - (cur().ax || 0)) * .05, -30, 30), Y = b * vh() - clamp((cam.y - (cur().ay || 0)) * .05, -24, 24); far.x += (X - far.x) * .05; far.y += (Y - far.y) * .05; far.hot += ((far.over ? 1 : 0) - far.hot) * .16; far.vis = (far.vis ?? 0) + ((far.over ? 1 : far.cover) - (far.vis ?? 0)) * .08;
   const deep = !home.net, list = deep ? (netz.data ? [...netz.data.drives.map(d => [d.letter[0], 0, d.off]), ...netz.data.hosts.map(h => [h.name.toUpperCase(), 1, h.ms == null])] : []) : netz.home.map(d => [d.letter[0], 0]), n = Math.min(12, list.length), { x, y, hot } = far, k = dive ? clamp(ride() * 2 - 1, 0, 1) : 1, A = far.vis * k * (.46 + .54 * hot);
   if (A < .01) return; const line = hot > .4 ? '#1cb4c2' : MAIN, s = .94 + .1 * hot; g.save(); g.translate(x, y); g.scale(s, s); g.lineWidth = 1; g.strokeStyle = line; g.fillStyle = line; g.globalAlpha = A; g.textBaseline = 'middle'; g.textAlign = 'center';

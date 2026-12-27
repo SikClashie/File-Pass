@@ -502,15 +502,19 @@ function photo(n, lit) {
 }
 const RAYS = [[-2.62, 5200], [2.02, 4200], [.63, 5200], [-.52, 4600]];
 let last = performance.now(), dpr = 1;
+const broken = new Set();
+function safe(fn, ...a) { // ein fehler in einer zeichnung darf nie das ganze bild anhalten. sie bleibt dann weg, der rest läuft weiter
+  if (broken.has(fn)) return; try { fn(...a); } catch (x) { broken.add(fn); console.error(fn.name, x); g.reset(); g.setTransform(dpr, 0, 0, dpr, 0, 0); }
+}
 function frame(t) {
+  requestAnimationFrame(frame);
   const dt = Math.min(.05, (t - last) / 1000); last = t; now = performance.now();
   if (home && !stage?.dark) {
     dpr = devicePixelRatio; const w = Math.round(vw() * dpr), h = Math.round(vh() * dpr); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     for (const k of ['x', 'y', 'z']) damp(cam, k, dt);
     step(home, dt); for (const p of path) for (const k of p.kids) step(k, dt); for (const d of [...dying]) step(d, dt);
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); g.setTransform(dpr, 0, 0, dpr, 0, 0); backdrop(); stream(); farTree(); flyby(false); paintTree(w, h); flyby(true); drawRim();
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); g.setTransform(dpr, 0, 0, dpr, 0, 0); safe(backdrop); safe(stream); safe(farTree); safe(flyby, false); paintTree(w, h); safe(flyby, true); safe(drawRim);
   }
-  requestAnimationFrame(frame);
 }
 function paintTree(w, h) {
     const all = [...path.flatMap((p, i) => i ? p.kids : [p, ...p.kids]), ...dying];
