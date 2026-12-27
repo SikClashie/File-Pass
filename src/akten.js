@@ -24,7 +24,7 @@ function akte(it) {
 let pdfLib = null;
 async function pdfAkte(it) {
   const lib = await (pdfLib ??= import('./lib/pdf/pdf.min.mjs').then(m => { m.GlobalWorkerOptions.workerSrc = new URL('lib/pdf/pdf.worker.min.mjs', location.href).href; return m; }));
-  const opt = { cMapUrl: 'dm://lib/cmaps/', cMapPacked: true, standardFontDataUrl: 'dm://lib/fonts/', wasmUrl: new URL('lib/pdf/wasm/', location.href).href, useWasm: false, useWorkerFetch: false, disableAutoFetch: true, disableStream: true, rangeChunkSize: 1 << 18, verbosity: 0 };
+  const opt = { cMapUrl: `${api.dm || 'dm://'}lib/cmaps/`, cMapPacked: true, standardFontDataUrl: `${api.dm || 'dm://'}lib/fonts/`, wasmUrl: new URL('lib/pdf/wasm/', location.href).href, useWasm: false, useWorkerFetch: false, disableAutoFetch: true, disableStream: true, rangeChunkSize: 1 << 18, verbosity: 0 };
   if (it.size < 4e6) opt.data = new Uint8Array(await bytes(it, 4e6));
   else { // große dateien nur stückweise, dort wo gerade gelesen wird
     const src = opt.range = new lib.PDFDataRangeTransport(it.size, null);

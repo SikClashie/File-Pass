@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="zugriff_titel">Zugriff auf deine Dateien</string>
+    <string name="zugriff_text">File-Pass ist ein Dateimanager und braucht Zugriff auf alle Dateien. Kopieren, Verschieben und Umbenennen überschreiben nie etwas, und gelöscht wird nichts.</string>
+    <string name="zugriff_ja">Erlauben</string>
+    <string name="zugriff_nein">Beenden</string>
+</resources>

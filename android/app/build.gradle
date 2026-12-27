@@ -1,0 +1,45 @@
+plugins {
+    id 'com.android.application'
+}
+
+// die oberfläche ist dieselbe wie unter windows und linux: sie wird bei jedem bau aus ../../src kopiert, nicht doppelt gepflegt
+def web = layout.buildDirectory.dir('web').get().asFile
+def paket = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json'))
+def teile = paket.version.tokenize('.').collect { it as int }
+
+tasks.register('webKopieren', Sync) {
+    from(rootProject.file('../src')) {
+        include 'index.html', 'android.js', 'sprache.js', 'akten.js', 'akten-worker.js', 'app.js', 'style.css', 'icon.png', 'lib/**'
+    }
+    into new File(web, 'web') // in der app: assets/web/…
+}
+
+android {
+    namespace 'io.github.sikclashie.filepass'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'io.github.sikclashie.filepass'
+        minSdk 26
+        targetSdk 35
+        versionCode teile[0] * 10000 + teile[1] * 100 + teile[2]
+        versionName paket.version
+    }
+
+    sourceSets {
+        main.assets.srcDir web
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+}
+
+preBuild.dependsOn 'webKopieren'

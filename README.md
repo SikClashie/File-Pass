@@ -84,6 +84,61 @@ File-Pass also runs on Linux (tested target: x64 with GNOME). The differences:
 
 `npm run build:linux` writes the program to `programm/File-Pass-linux-x64/File-Pass`.
 
+## Android (tablet test build)
+
+There is an Android version for trying the interface on a tablet. It is the same interface (`src/index.html`, `app.js`, `style.css`, `sprache.js`), shown in a WebView. Only the part that `src/main.js` does under Electron is written again for Android, in Java under `android/`.
+
+**How it works**
+
+- `src/android.js` provides the same `window.api` as `src/preload.js`, but talks to the app through a JavaScript bridge (`Bruecke.java`). Under Electron the file does nothing.
+- File access (`Dateien.java`) follows the same rules as `main.js`: copy, move and rename never overwrite anything, a move is only a rename, and nothing is deleted. The only file it removes is its own unfinished copy when a copy is cancelled.
+- Thumbnails and media come from `https://appassets.androidplatform.net/dm/…` instead of `dm://` (`Lieferant.java`). Thumbnails use the system's own decoders: photos including HEIC and many RAW formats, video frames, PDF pages.
+- "Open" hands the file to another app through a read-only content provider (`Teilen.java`). "File manager" opens the system Files app at that folder.
+- The app runs without the status and navigation bars. A swipe from the edge brings them back for a moment.
+- Full screen for images and videos is done by the app (`api.full`), because the WebView's own fullscreen API does not work for this layout.
+- On touch-only devices the `:hover` rules are removed at startup, because the WebView keeps a tapped button in its hover state.
+- The app asks for the display's highest refresh rate. Whether it gets it is up to the system: on Xiaomi/HyperOS the refresh-rate setting in the display settings caps it.
+- Document previews (PDF, Word, Excel, PowerPoint) run in the WebView exactly as on the desktop. The PDF fonts and character maps come from `/dm/lib/…` instead of `dm://lib/`.
+- No external libraries in the Java part and no network access. The interface files are copied from `src/` on every build, so there is only one copy to maintain.
+
+**Storage**
+
+- Instead of drives, HOME shows internal storage, the SD card and USB sticks, named as Android names them.
+- File-Pass is a file manager, so on Android 11 and newer it asks for "All files access" (`MANAGE_EXTERNAL_STORAGE`). On Android 8 to 10 it asks for the normal storage permission. `Android/data` and `Android/obb` stay closed, as for every app.
+- Recent files are the ones opened in File-Pass, because Android has no shared list. Settings are stored inside the app.
+- Moving between internal storage and the SD card is refused, as between drives on Windows.
+
+**Touch**
+
+| Input | Action |
+|---|---|
+| Tap | Open a folder, preview a file |
+| Tap empty space | Back: closes the panel or the open folder |
+| Double-tap | Open a file (in an image preview: full screen) |
+| Long press | Same as right-click: details and commands, or "AS LIST" on the open folder |
+| Long press, then drag | Drag a file or folder onto another folder: copy or move |
+| One finger | Pan |
+| Two fingers | Pinch to zoom and pan, also in the image preview |
+| Long press a pinned folder or a tab | Shows × to remove it |
+| SELECT in the details panel | Start selecting several. After that every tap selects |
+| Back button | Like Esc: closes the panel, then goes back folder by folder |
+
+Touches are shown on screen: a ring spreads out from each tap, a swipe with one finger leaves a fading trail instead, a ring fills up during a long press, and two fingers are joined by a line that also shows how far each finger has moved. On devices used mainly by finger (`pointer: coarse`), tabs, the bottom bar and the buttons are larger.
+
+The same gestures also work with a touchscreen on Windows and Linux.
+
+**Build**
+
+Needs JDK 17 and the Android SDK (platform 35 and build tools). The simplest way is Android Studio: open the `android` folder and choose *Build > Build APK(s)*. From the command line (Gradle downloads itself through `gradlew`):
+
+```
+cd android
+echo "sdk.dir=$HOME/Android/Sdk" > local.properties   # once, or set ANDROID_HOME
+JAVA_HOME=/path/to/jdk-17 ./gradlew assembleDebug
+```
+
+The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Install it with `adb install -r` or copy it to the tablet. Android 8.0 or newer is required.
+
 ## Run from source
 
 Requires Windows 10 or 11 or Linux, and Node.js.
@@ -102,6 +157,8 @@ npm start
 | `src/akten.js`, `src/akten-worker.js` | Document previews |
 | `src/style.css` | Panels and frame |
 | `src/sprache.js` | Translations |
+| `src/android.js` | `window.api` for Android, see [Android](#android-tablet-test-build) |
+| `android/` | Android app: WebView, file access, thumbnails |
 | `test/drive.js` | Drives the real program with generated files: `npx electron test/drive.js <output folder> 1500x900 <part>`, parts are listed at the top of the file |
 
 Code comments are in German.

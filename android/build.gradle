@@ -1,0 +1,4 @@
+// nur das android-gradle-plugin, sonst keine fremden bibliotheken
+plugins {
+    id 'com.android.application' version '8.7.3' apply false
+}

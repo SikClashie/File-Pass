@@ -8,6 +8,7 @@ const TEXTE = {
   'ORDNER': ['FOLDERS', 'フォルダー'], 'DATEIEN': ['FILES', 'ファイル'], 'UMFANG': ['SIZE', 'サイズ'], 'LAUFWERKE': ['DRIVES', 'ドライブ'], 'ÄSTE': ['BRANCHES', '枝'], 'TIEFE': ['DEPTH', '深さ'], 'PFAD': ['PATH', 'パス'],
   '{0} ORDNER   {1} DATEIEN': ['FOLDERS {0}   FILES {1}', 'フォルダー {0}   ファイル {1}'], '{0} ORDNER': ['FOLDERS {0}', 'フォルダー {0}'], '{0} DATEIEN': ['FILES {0}', 'ファイル {0}'], '… und {0} weitere': ['… and {0} more', '… 他 {0} 件'],
   'BILDER': ['PICTURES', '画像'], 'VIDEOS': ['VIDEOS', 'ビデオ'], 'MUSIK': ['MUSIC', 'ミュージック'], 'PROGRAMME': ['PROGRAMS', 'プログラム'], 'DOKUMENTE': ['DOCUMENTS', 'ドキュメント'], 'ANDERES': ['OTHER', 'その他'], 'DESKTOP': ['DESKTOP', 'デスクトップ'], 'DOWNLOADS': ['DOWNLOADS', 'ダウンロード'], 'ZULETZT': ['RECENT', '最近使用'], 'LAUFWERK': ['DRIVE', 'ドライブ'], 'BIS {0}': ['UP TO {0}', '{0} まで'],
+  'KAMERA': ['CAMERA', 'カメラ'], 'MARKIEREN': ['SELECT', '選択'], 'keine app kann diese datei öffnen.': ['No app can open this file.', 'このファイルを開けるアプリがありません。'], 'kein dateimanager gefunden.': ['No file manager found.', 'ファイルマネージャーが見つかりません。'],
   'NICHTS GEFUNDEN': ['NOTHING FOUND', '見つかりません'], 'LEER': ['EMPTY', '空'], '(LEER)': ['(EMPTY)', '（空）'],
   'FILE DATA': ['FILE DATA', 'FILE DATA'], 'DIRECTORY': ['DIRECTORY', 'DIRECTORY'], 'EXTRACTED FILE': ['EXTRACTED FILE', 'EXTRACTED FILE'], 'EIN ORDNER': ['FOLDER', 'フォルダー'], 'OHNE ENDUNG': ['NO EXTENSION', '拡張子なし'], '{0} % DES ORDNERS': ['{0}% OF FOLDER', 'フォルダーの {0}%'],
   'AUSWAHL': ['SELECTION', '選択'], '{0} OBJEKT': ['{0} ITEM', '{0} 項目'], '{0} OBJEKTE': ['{0} ITEMS', '{0} 項目'],

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">File-Pass</string>
+    <string name="zugriff_titel">Access to your files</string>
+    <string name="zugriff_text">File-Pass is a file manager and needs access to all files. Copy, move and rename never overwrite anything, and nothing is deleted.</string>
+    <string name="zugriff_ja">Allow</string>
+    <string name="zugriff_nein">Quit</string>
+</resources>

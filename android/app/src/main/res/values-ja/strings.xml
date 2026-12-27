@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="zugriff_titel">ファイルへのアクセス</string>
+    <string name="zugriff_text">File-Pass はファイルマネージャーなので、すべてのファイルへのアクセスが必要です。コピー、移動、名前の変更で上書きすることはなく、削除もしません。</string>
+    <string name="zugriff_ja">許可</string>
+    <string name="zugriff_nein">終了</string>
+</resources>

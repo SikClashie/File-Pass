@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src dm: data: blob:; font-src data: dm:; media-src dm:; connect-src dm:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src dm: data: blob: https://appassets.androidplatform.net; font-src data: dm: https://appassets.androidplatform.net; media-src dm: https://appassets.androidplatform.net; connect-src dm: https://appassets.androidplatform.net">
 <title>File-Pass</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -10,7 +10,6 @@
 <div id="drag"></div>
 <div id="screen">
   <canvas id="net" tabindex="0" aria-label="Astgeflecht der Ordner"></canvas>
-  <svg id="frame" aria-hidden="true"></svg>
   <div id="meters"></div>
   <nav id="trail" aria-label="Tabs und Pfad"></nav>
   <button id="prev" title="Vorheriger Tab" aria-label="Vorheriger Tab" hidden></button><button id="next" title="Nächster Tab" aria-label="Nächster Tab" hidden></button>
@@ -31,6 +30,7 @@
   <div id="ask" hidden></div>
   <div id="note" role="status"></div>
 </div>
+<script src="android.js"></script>
 <script src="sprache.js"></script>
 <script src="lib/jszip.min.js"></script>
 <script src="lib/docx-preview.min.js"></script>

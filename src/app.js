@@ -19,9 +19,53 @@ const wait = ms => new Promise(r => setTimeout(r, calm ? 0 : ms));
 const num = (n, d = 1) => n.toLocaleString(LOC, { maximumFractionDigits: d });
 function size(b) { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (b >= 1000 && i < 4) { b /= 1024; i++; } return num(b, b < 10 && i ? 1 : 0) + ' ' + u[i]; }
 const when = t => t ? new Date(t).toLocaleString(LOC, { hourCycle: 'h23', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–';
-const dm = (h, it, s) => `dm://${h}/?p=${encodeURIComponent(it.path)}&v=${Math.round(it.mtime || 0)}${s ? '&s=' + s : ''}`;
+// unter android liefert die app vorschaubilder und medien über eine https-adresse statt über dm://
+const dm = (h, it, s) => `${api.dm || 'dm://'}${h}/?p=${encodeURIComponent(it.path)}&v=${Math.round(it.mtime || 0)}${s ? '&s=' + s : ''}`;
 let collate = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
 const rnd = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return ((h >>> 0) % 1000) / 1000; };
+// berührung: finger und stift statt maus. touchAt merkt sich die letzte berührung, damit nachgeschobene maus-ereignisse (dblclick, contextmenu) nicht doppelt wirken
+const touchy = e => e.pointerType === 'touch' || e.pointerType === 'pen', coarse = matchMedia('(pointer: coarse)'); // coarse: das gerät wird vor allem mit dem finger bedient
+const touching = new Set(); let touchAt = 0; const touched = () => performance.now() - touchAt < (touching.size ? 4000 : 700); // geht ein pointerup verloren, verfällt der finger nach 4 s
+addEventListener('pointerdown', e => { if (touchy(e)) { touching.add(e.pointerId); touchAt = performance.now(); } }, true);
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => { if (touchy(e)) { touching.delete(e.pointerId); touchAt = performance.now(); } }, true);
+// geräte ohne zeiger: chromium hält :hover nach dem tippen fest, bis woanders getippt wird (das + blieb leuchtend). dort fallen die hover-regeln weg
+const topParts = t => { const o = []; let d = 0, a = 0; for (let i = 0; i < t.length; i++) { const c = t[i]; if (c === '(') d++; else if (c === ')') d--; else if (c === ',' && !d) { o.push(t.slice(a, i).trim()); a = i + 1; } } o.push(t.slice(a).trim()); return o; };
+const noHover = rules => { for (let i = rules.length - 1; i >= 0; i--) { const r = rules[i]; if (!r.selectorText) { if (r.cssRules) noHover(r.cssRules); continue; } if (!r.selectorText.includes(':hover')) continue;
+  const keep = topParts(r.selectorText).map(x => x.replace(/:is\(([^()]*)\)/g, (m, inner) => { const q = topParts(inner).filter(y => y !== ':hover'); return q.length ? `:is(${q.join(', ')})` : ':hover'; })).filter(x => !x.includes(':hover'));
+  if (keep.length) r.selectorText = keep.join(', '); else (r.parentRule || r.parentStyleSheet).deleteRule(i); } };
+if (matchMedia('(hover: none)').matches) for (const sh of document.styleSheets) try { noHover(sh.cssRules); } catch {}
+const bar = () => coarse.matches ? 46 : 34; // höhe der unteren leiste
+// finger sichtbar machen: vom tippen geht ein kreis aus, langes drücken füllt einen ring, zwei finger spannen ein band mit ihren zugrichtungen
+(() => {
+  const layer = el('div', 'spur'), pts = new Map(); let holdEl = null, holdT = 0, band = null; document.body.append(layer);
+  const at = (e, x, y, s = '') => { e.style.transform = `translate(${x}px,${y}px)${s}`; }, put = (e, x, y) => { e.style.left = x + 'px'; e.style.top = y + 'px'; }; // put: feste stelle, sonst würde scale die verschiebung mitskalieren
+  const stopHold = () => { clearTimeout(holdT); holdEl?.remove(); holdEl = null; };
+  const line = () => { const e = el('i', 'strich'); layer.append(e); return e; }, dot = () => { const e = el('i', 'punkt'); layer.append(e); return e; };
+  const span = (e, a, b) => { e.style.width = Math.hypot(b[0] - a[0], b[1] - a[1]) + 'px'; at(e, a[0], a[1], ` rotate(${Math.atan2(b[1] - a[1], b[0] - a[0])}rad)`); }; // breite statt scaleX, damit die striche gleich lang bleiben
+  const draw = () => {
+    if (pts.size < 2) { band?.all.forEach(e => e.remove()); band = null; return; }
+    const [p, q] = [...pts.values()];
+    if (!band) { band = { from: [[p.x, p.y], [q.x, q.y]], mid: line(), v: [line(), line()], d: [dot(), dot()], c: el('i', 'mitte') }; band.v.forEach(e => e.classList.add('zug')); layer.append(band.c); band.all = [band.mid, ...band.v, ...band.d, band.c]; }
+    span(band.mid, [p.x, p.y], [q.x, q.y]); [p, q].forEach((o, i) => { span(band.v[i], band.from[i], [o.x, o.y]); at(band.d[i], o.x, o.y); }); at(band.c, (p.x + q.x) / 2, (p.y + q.y) / 2);
+  };
+  addEventListener('pointerdown', e => {
+    if (!touchy(e)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY }); stopHold();
+    if (pts.size > 1) return draw();
+    if (!calm) { const w = el('i', 'welle'); layer.append(w); put(w, e.clientX, e.clientY); pts.get(e.pointerId).w = w;
+      if (e.target === cv) { const r = cv.getBoundingClientRect(), [wx, wy] = toWorld(e.clientX - r.left, e.clientY - r.top), stay = () => { if (!w.isConnected) return; put(w, (wx - cam.x) * cam.z + vw() / 2 + r.left, (wy - cam.y) * cam.z + vh() / 2 + r.top); requestAnimationFrame(stay); }; requestAnimationFrame(stay); } // im geflecht bleibt der kreis an seiner stelle, auch wenn die ansicht weiterzieht
+      w.animate([{ scale: .15, opacity: 1 }, { scale: .7, opacity: .8, offset: .45 }, { scale: 1, opacity: 0 }], { duration: 560, easing: 'cubic-bezier(.2,.7,.3,1)' }).finished.then(() => w.remove()); }
+    holdT = setTimeout(() => { if (pts.size !== 1) return; holdEl = el('i', 'halt'); holdEl.innerHTML = '<svg viewBox="-40 -40 80 80"><circle r="34" pathLength="100"/></svg>'; layer.append(holdEl); put(holdEl, e.clientX, e.clientY); holdEl.querySelector('circle').animate([{ strokeDashoffset: 100 }, { strokeDashoffset: 0 }], { duration: 330, fill: 'forwards' }).finished.then(() => holdEl?.animate([{ opacity: 1, scale: 1 }, { opacity: 0, scale: 1.3 }], { duration: 260, fill: 'forwards' })); }, 150); // langes drücken: 150 ms warten, bis 480 ms füllt sich der ring
+  }, true);
+  addEventListener('pointermove', e => { const o = pts.get(e.pointerId); if (!o) return; o.x = e.clientX; o.y = e.clientY; if (Math.hypot(o.x - o.x0, o.y - o.y0) > 10) { stopHold(); if (!o.swipe) { o.swipe = true; o.w?.animate([{}, { opacity: 0 }], { duration: 120, fill: 'forwards' }); } } // aus dem tippen wird ein wischen: der kreis weicht der spur
+    if (o.swipe && pts.size === 1 && !calm && Math.hypot(o.x - o.lx, o.y - o.ly) > 3) { const t = el('i', 'schweif'), d = Math.hypot(o.x - o.lx, o.y - o.ly), ux = (o.x - o.lx) / d * 2, uy = (o.y - o.ly) / d * 2; layer.append(t); span(t, [o.lx - ux, o.ly - uy], [o.x + ux, o.y + uy]); /* je 2 px länger, damit die stücke ohne lücke ineinander laufen */ o.lx = o.x; o.ly = o.y; t.animate([{ opacity: .6, transform: t.style.transform }, { opacity: 0, transform: t.style.transform + ' scaleY(.25)' }], { duration: 520, easing: 'ease-out', fill: 'forwards' }).finished.then(() => t.remove(), () => t.remove()); } // ein finger zieht eine verblassende spur
+    if (pts.size > 1) draw(); }, true);
+  for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => { if (!pts.delete(e.pointerId)) return; stopHold(); draw(); }, true);
+})();
+// finger: langes drücken auf einen gemerkten ordner oder eine tab-karte zeigt das × zum entfernen. das tippen, mit dem der finger loslässt, öffnet nichts
+let xT = 0, xEat = null;
+addEventListener('pointerdown', e => { const b = e.target.closest?.('.short, .card'); for (const o of document.querySelectorAll('.zeigt')) if (o !== b) o.classList.remove('zeigt'); clearTimeout(xT); if (!touchy(e) || !b || b.classList.contains('zeigt')) return; xT = setTimeout(() => { b.classList.add('zeigt'); xEat = b; navigator.vibrate?.(12); }, 480); }, true);
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => clearTimeout(xT), true);
+addEventListener('click', e => { if (xEat && e.target.closest?.('.short, .card') === xEat) { e.stopPropagation(); e.preventDefault(); } xEat = null; }, true);
 const short = (s, n) => s.length <= n ? s : s.slice(0, Math.ceil(n * .62)) + '…' + s.slice(-Math.floor(n * .3));
 
 const EXT = {
@@ -216,7 +260,7 @@ async function loadHome() {
   for (const p of d.pins) specs.push({ type: 'dir', key: 'pin' + p.path, label: p.name, item: p });
   for (const p of d.places) specs.push({ type: 'dir', key: 'ort' + p.path, label: p.name, item: p });
   const r = d.recent.filter(i => !pretend.has(i.path)).slice(0, 20); if (r.length) specs.push({ type: 'group', key: 'zuletzt', label: 'ZULETZT', items: r });
-  if (!shorts) { shorts = d.places.filter(p => /^(desktop|dokumente|downloads|bilder)$/.test(p.name)).map(({ name, path }) => ({ name, path })); showShorts(); }
+  if (!shorts) { shorts = d.places.filter(p => /^(desktop|dokumente|downloads|bilder|kamera)$/.test(p.name)).map(({ name, path }) => ({ name, path })); showShorts(); }
   if (cur() !== home) return; api.unwatch(); setKids(home, specs, home.kids.length > 0);
 }
 // etwas hat sich geändert: den offenen ast neu ordnen, ohne ihn zuzuklappen
@@ -250,7 +294,7 @@ function view(side) {
   if (isList(n)) { // knoten und liste stehen zusammen in der mitte, neben einer tafel rücken sie nach rechts
     const w = listW(n), l = leftward(n), a = l ? 60 + w : 30, b = l ? 41 + n.tw * 1.36 : beside(n, 1) + w, x = side ? (l ? 14 + a : vw() - 14 - b) : Math.max(a + 14, (vw() + a - b) / 2); return { z: 1, x: (n.ax || 0) + vw() / 2 - x, y: n.ay || 0 };
   }
-  const wide = 55 + ($('#panel').offsetWidth || 370) + (asFrame() && $('#panel .player') ? 48 : 0), right = side > 0 ? wide : 46, l = side < 0 ? wide : 46, top = 78, bot = 62;
+  const wide = 55 + ($('#panel').offsetWidth || 370) + (asFrame() && $('#panel .player') ? 48 : 0), right = side > 0 ? wide : 46, l = side < 0 ? wide : 46, top = 78, bot = 28 + bar();
   const place = (bot, right) => { const z = clamp(Math.min((vw() - l - right) / (b[2] - b[0]), (vh() - top - bot) / (b[3] - b[1])), .5, 1.25); return { z, x: (n.ax || 0) + (b[0] + b[2]) / 2 + (right - l) / 2 / z, y: (n.ay || 0) + (b[1] + b[3]) / 2 + (bot - top) / 2 / z }; };
   const v = place(bot, right); if (!deck && !(spek.on && asScope())) return v; // läuft etwas, bleiben scope und abspielgerät frei von zweigen
   const clash = v => { let f = 0; for (const q of n.boxes || []) f = Math.max(f, floor((q[0] + (n.ax || 0) - v.x) * v.z + vw() / 2, (q[2] + (n.ax || 0) - v.x) * v.z + vw() / 2, (q[3] + (n.ay || 0) - v.y) * v.z + vh() / 2)); return f; };
@@ -477,17 +521,24 @@ function frame(t) {
     all.sort((a, b) => (a === hover) - (b === hover)).forEach(drawNode);
     g.globalAlpha = 1;
     if (drag?.node && drag.on) { const [mx, my] = toWorld(drag.mx, drag.my); g.strokeStyle = CY; g.lineWidth = 2.5; g.beginPath(); g.moveTo(drag.node.x, drag.node.y); g.lineTo(mx, my); g.stroke(); g.fillStyle = CY; g.beginPath(); g.arc(mx, my, 9, 0, 7); g.fill(); g.drawImage(GLOW, mx - 30, my - 30, 60, 60); }
+    drawRim();
   }
   requestAnimationFrame(frame);
 }
 
 // ---------- rahmen und anzeigen ----------
+// der rahmen wird in jedem bild über die äste gezeichnet. als svg über der zeichenfläche hat ihn chromium auf dem tablet in jedem bild neu gerastert, das kostete fast die hälfte der zeit
+let rim = null;
 function frameLines() {
-  const w = vw(), h = vh(), m = w / 2, t = tray(w);
-  $('#frame').setAttribute('viewBox', `0 0 ${w} ${h}`);
-  $('#frame').innerHTML = `<defs><linearGradient id="haze" x2="0" y2="1"><stop offset=".55" stop-color="${HAZE}" stop-opacity=".92"/><stop offset="1" stop-color="${HAZE}" stop-opacity="0"/></linearGradient></defs><path d="M0 0H${w}V68H0Z" fill="url(#haze)"/><g fill="none" stroke="${INK}" stroke-width="1.5"><path d="M0 15H${m - t}l15 27H${m + t}l15 -27H${w - 54}L${w - 14} 53V${h * .4}"/><path d="M18 10v10M${w - 72} 10v10" stroke-width="5"/>
-  <path d="M0 ${h - 44}H${w * .36}l16 9"/><path d="M0 ${h - 38}H${w * .34}" stroke-width="1"/><path d="M24 ${h - 48}v14" stroke-width="5"/><path d="M${w} ${h - 44}H${w * .74}l-14 9M${w} ${h - 38}H${w * .76}"/><path d="M${w - 90} ${h - 48}l-6 14" stroke-width="5"/></g>
-  <path d="M0 ${h - 34}H${w}V${h}H0Z" fill="#8d8986" opacity=".2"/>`;
+  const w = vw(), m = w / 2, t = tray(w), P = d => new Path2D(d), u = bar() - 34, h = vh() - u; // u: um so viel ist die untere leiste für finger höher
+  rim = { w, h: h + u, bar: bar(), lines: [[P(`M0 15H${m - t}l15 27H${m + t}l15 -27H${w - 54}L${w - 14} 53V${h * .4}M0 ${h - 44}H${w * .36}l16 9M${w} ${h - 44}H${w * .74}l-14 9M${w} ${h - 38}H${w * .76}`), 1.5], [P(`M0 ${h - 38}H${w * .34}`), 1], [P(`M18 10v10M${w - 72} 10v10M24 ${h - 48}v14M${w - 90} ${h - 48}l-6 14`), 5]] };
+}
+const rgba = (hex, a) => { if (hex.length === 4) hex = '#' + [...hex.slice(1)].map(c => c + c).join(''); return `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`; };
+function drawRim() {
+  if (!rim) return; const { w, h } = rim; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1;
+  const k = g.createLinearGradient(0, 0, 0, 68); k.addColorStop(.55, rgba(HAZE, .92)); k.addColorStop(1, rgba(HAZE, 0)); g.fillStyle = k; g.fillRect(0, 0, w, 68);
+  g.strokeStyle = INK; g.lineJoin = 'miter'; g.lineCap = 'butt'; for (const [p, lw] of rim.lines) { g.lineWidth = lw; g.stroke(p); }
+  g.globalAlpha = .2; g.fillStyle = '#8d8986'; g.fillRect(0, h - rim.bar, w, rim.bar); g.globalAlpha = 1;
 }
 
 // ---------- tabs ----------
@@ -513,7 +564,7 @@ function lay(t, x, y, ws, side, sc = []) { // sc: größe je karte
   const c = t.cards, was = t.side, moved = was !== undefined && was !== side, right = x > (t.x ?? x), wrap = moved && was && side; let at = x;
   if (wrap) anim(t.el, [{ opacity: 0 }, { opacity: 1 }], { duration: 700 });
   c.forEach((k, i) => {
-    const w = ws[i], z = sc[i] || 1, put = (px, py) => { k.e.style.transform = `translate(${px}px,${py + 11 * (1 - z)}px) scale(${z})`; k.e.style.width = w / z + 'px'; };
+    const w = ws[i], z = sc[i] || 1, put = (px, py) => { k.e.style.transform = `translate(${px}px,${py + (coarse.matches ? 14 : 11) * (1 - z)}px) scale(${z})`; k.e.style.width = w / z + 'px'; };
     if (k.fresh || wrap) { k.e.style.transition = 'none'; put(k.fresh && i && was !== undefined ? c[i - 1].x : at, k.fresh && was === undefined ? -30 : y); k.e.offsetWidth; k.e.style.transition = ''; k.fresh = false; }
     k.e.style.transitionDelay = moved && !wrap ? (right ? c.length - 1 - i : i) * 42 + 'ms' : '0ms';
     k.e.style.opacity = w ? 1 : 0; k.e.style.zIndex = side ? i : c.length - i; k.e.classList.toggle('end', i === c.length - 1); put(at, y); k.x = at; k.mid = at + w / 2; if (w) at += w + GAP;
@@ -533,7 +584,7 @@ function showTabs() {
   // der offene ordner steht größer da als sein weg dorthin, unter dem zeiger wächst jede karte. sie bleibt dabei an ihrer stelle
   const cs = tab.cards, end = cs.length - 1, on = hot >= 0 && hot <= end && cs[hot].mid !== undefined, sc = cs.map((_, k) => k === (on ? hot : end) ? 1.18 : k === end ? 1 : .86), full = cs.map((c, k) => c.w * sc[k]), room0 = 2 * t - 132;
   let mid; if (on && hot < end) { const rest = press(full.filter((_, k) => k !== hot), room0 - full[hot] - GAP); mid = [...rest.slice(0, hot), full[hot], ...rest.slice(hot)]; } else mid = press(full, room0);
-  const long = sum(mid) - GAP; lay(tab, on ? clamp(cs[hot].mid - mid[hot] / 2 - sum(mid.slice(0, hot)), m - t + 24, Math.max(m - t + 24, m + t - 70 - long)) : m - long / 2, 11, mid, 0, sc); tab.el.style.zIndex = 60;
+  const long = sum(mid) - GAP; lay(tab, on ? clamp(cs[hot].mid - mid[hot] / 2 - sum(mid.slice(0, hot)), m - t + 24, Math.max(m - t + 24, m + t - (coarse.matches ? 90 : 70) - long)) : m - long / 2, 11, mid, 0, sc); tab.el.style.zIndex = 60;
   const ring = tabs.map((o, j) => ({ o, d: (j - i + n) % n, j })).filter(q => q.d).sort((a, b) => a.d - b.d), R = Math.ceil((n - 1) / 2), isR = q => n === 2 ? q.j > i : q.d <= R;
   for (const side of [-1, 1]) {
     const list = ring.filter(q => isR(q) === side > 0).map(q => q.o), x0 = side < 0 ? 42 : m + t + 32, x1 = side < 0 ? m - t - 16 : w - 88, room = x1 - x0; if (!list.length) continue;
@@ -542,7 +593,7 @@ function showTabs() {
     let at = 0; const xs = ws.map(v => { const x = at; at += sum(v) + SEP; return x; }), over = xs.length > 1 && at - SEP > room ? (room - sum(ws[ws.length - 1])) / xs[xs.length - 1] : 1, base = over < 1 || side > 0 ? x0 : x1 - (at - SEP); // reicht auch das nicht, überlappen die tabs wie ein fächer
     list.forEach((o, k) => { lay(o, base + xs[k] * over, 18, ws[k], side); o.el.style.zIndex = k + 1; });
   }
-  $('#prev').hidden = $('#next').hidden = n < 4; $('#next').style.left = w - 74 + 'px'; $('#shut').hidden = n < 2; $('#shut').style.left = m + t - 62 + 'px'; $('#plus').style.left = m + t - 34 + 'px';
+  $('#prev').hidden = $('#next').hidden = n < 4; $('#next').style.left = w - 74 + 'px'; $('#shut').hidden = n < 2; const bw = coarse.matches ? 38 : 28; $('#shut').style.left = m + t - 6 - 2 * bw + 'px'; $('#plus').style.left = m + t - 6 - bw + 'px';
 }
 const turnTabs = d => goTab(tabs[(tabs.indexOf(tab) + d + tabs.length) % tabs.length]);
 let wheelAt = 0; $('#trail').addEventListener('wheel', e => { if (performance.now() - wheelAt < 260) return; wheelAt = performance.now(); turnTabs(e.deltaY > 0 ? 1 : -1); }, { passive: true });
@@ -577,7 +628,7 @@ function keepShorts() { api.settings({ shortcuts: shorts }).catch(x => note(x.me
 function addShort(it) { if (shorts.some(s => same(s.path, it.path))) return note('Liegt schon unten rechts.'); shorts.push({ name: it.name, path: it.path }); keepShorts(); }
 function showShorts() {
   if (!shorts) return; const d = dirNode();
-  const list = shorts.map(s => { const b = el('button', 'short' + (d && same(d.item.path, s.path) ? ' on' : '')), x = el('i', 'x', '×'); b.append(el('span', '', /^(desktop|dokumente|downloads|bilder|musik|videos)$/.test(s.name) ? T(s.name.toUpperCase()) : s.name.toUpperCase()), x); b.title = s.path; b.path = s.path;
+  const list = shorts.map(s => { const b = el('button', 'short' + (d && same(d.item.path, s.path) ? ' on' : '')), x = el('i', 'x', '×'); b.append(el('span', '', /^(desktop|dokumente|downloads|bilder|musik|videos|kamera)$/.test(s.name) ? T(s.name.toUpperCase()) : s.name.toUpperCase()), x); b.title = s.path; b.path = s.path;
     b.onclick = v => { cv.focus(); if (v.target === x) { shorts = shorts.filter(o => o !== s); keepShorts(); } else jump(s.path); }; b.onmousedown = v => { if (v.button === 1) v.preventDefault(); }; b.onauxclick = async v => { if (v.button === 1 && !closeAsk) { await newTab(); jump(s.path); } }; return b; });
   if (d && !shorts.some(s => same(s.path, d.item.path))) { const b = el('button', 'add', T('+ MERKEN')); b.title = T('Diesen Ordner hier ablegen'); b.onclick = () => { cv.focus(); addShort(d.item); }; list.unshift(b); }
   $('#shorts').replaceChildren(...list);
@@ -716,9 +767,12 @@ function listLine() {
 }
 {
   const L = $('#liste'), row = e => { const r = e.target.closest?.('.zeile'); return r && sheetOf?.rows[r.dataset.i]; };
-  L.onclick = e => { const it = row(e); if (!it) return; cv.focus(); if (e.ctrlKey) { sheetOf.at = sheetOf.rows.indexOf(it); return mark({ item: it }); } if (marked.size) { marked.clear(); look(null); } if (e.detail < 2) pickRow(sheetOf, it); };
-  L.ondblclick = e => { const it = row(e); if (it && !it.dir && !e.ctrlKey) launch(it); };
-  L.oncontextmenu = e => { const it = row(e); if (it) { marked.clear(); pickRow(sheetOf, it, true); } };
+  let rowT = 0, rowHeld = false; // finger: langes drücken auf eine zeile wirkt wie der rechtsklick. scrollt die liste, bricht der browser mit pointercancel ab
+  L.addEventListener('pointerdown', e => { rowHeld = false; clearTimeout(rowT); const it = touchy(e) && row(e); if (it) rowT = setTimeout(() => { rowHeld = true; navigator.vibrate?.(12); marked.clear(); pickRow(sheetOf, it, true); }, 480); });
+  for (const t of ['pointerup', 'pointercancel']) L.addEventListener(t, () => clearTimeout(rowT));
+  L.onclick = e => { if (rowHeld) { rowHeld = false; return; } const it = row(e); if (!it) return; cv.focus(); if (e.ctrlKey || (touchy(e) && marked.size)) { sheetOf.at = sheetOf.rows.indexOf(it); return mark({ item: it }); } if (marked.size) { marked.clear(); look(null); } if (e.detail < 2) pickRow(sheetOf, it); };
+  L.ondblclick = e => { const it = row(e); if (it && !it.dir && !e.ctrlKey && !touched()) launch(it); };
+  L.oncontextmenu = e => { if (touched()) return e.preventDefault(); const it = row(e); if (it) { marked.clear(); pickRow(sheetOf, it, true); } };
   L.onmousedown = e => { if (e.button === 1) e.preventDefault(); };
   L.onauxclick = e => { const it = row(e); if (e.button === 1 && it?.dir) openTab(node('dir', it.path, it.name, sheetOf, { item: it })); };
 }
@@ -871,7 +925,7 @@ function wholeScreen(box, m, dims, { first, veil, begin, before, grow, after }) 
   const go = (s, to, ms) => new Promise(res => { Object.assign(s, { from: s.now, to, ms: calm ? 1 : ms, t0: performance.now(), there: res }); });
   const fade = (a, b, ms) => anim(box, [{ backgroundColor: a }, { backgroundColor: b }], { duration: ms, fill: 'both', easing: 'linear' });
   const home = s => { // zurück an den platz in der tafel
-    for (const e of [m, veil]) if (e) e.style.translate = e.style.scale = ''; box.getAnimations().forEach(a => a.cancel()); box.classList.remove('voll', 'geht', 'idle'); stage = null;
+    for (const e of [m, veil]) if (e) e.style.translate = e.style.scale = ''; box.getAnimations().forEach(a => a.cancel()); box.classList.remove('voll', 'geht', 'idle'); stage = null; if (api.android) api.full(false).catch(() => {}); // android: das vollbild der webview hängt, die app blendet dafür die leisten aus
     if (s.hold.isConnected) s.hold.replaceWith(box); else { box.remove(); box.end?.(); hush(box.m); } if ('next' in s) look(s.next); cv.focus();
   };
   async function enter() {
@@ -880,13 +934,13 @@ function wholeScreen(box, m, dims, { first, veil, begin, before, grow, after }) 
       begin?.(); await before?.(); if (!box.isConnected) { stage = null; return; }
       s.start = s.now = onScreen(of(m)); s.hold.style.width = box.offsetWidth + 'px'; s.hold.style.height = box.offsetHeight + 'px'; box.replaceWith(s.hold); box.classList.add('voll', 'geht'); document.body.append(box); // in einem zug, sonst setzt der ton aus
       go(s, () => s.start, 1); follow(s); first.focus(); await fade('rgba(0,0,0,0)', '#000', 190).finished; s.dark = true; s.cam = { ...cam };
-      await api.fullsoon(); await document.documentElement.requestFullscreen(); await navigator.keyboard?.lock?.(['Escape']).catch(() => {}); // esc soll erst den rückweg zeigen
+      await api.fullsoon(); if (api.android) await api.full(true); else { await document.documentElement.requestFullscreen(); await navigator.keyboard?.lock?.(['Escape']).catch(() => {}); } // esc soll erst den rückweg zeigen. android: keyboard.lock kehrt in der webview nie zurück
       await steady(() => innerHeight * zoom() > screen.height * .97); s.now = inside(s.now); grow?.(); await go(s, () => onScreen(fit()), 620); s.to = null; for (const e of [m, veil]) if (e) e.style.translate = e.style.scale = ''; box.classList.remove('geht'); s.moving = false; after();
     } catch (x) { s.to = null; if (stage === s) home(s); note(x.message); }
   }
   async function leave() {
     const s = stage; if (!s || s.moving) return; s.moving = true; box.classList.add('geht'); await before?.(); s.now = onScreen(fit()); const back = go(s, () => inside(s.start), 460); follow(s); await back;
-    if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); await steady(() => Math.abs(outerWidth - s.size[0]) < 3 && Math.abs(outerHeight - s.size[1]) < 3);
+    if (api.android) await api.full(false).catch(() => {}); else if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); await steady(() => Math.abs(outerWidth - s.size[0]) < 3 && Math.abs(outerHeight - s.size[1]) < 3);
     Object.assign(cam, s.cam); s.dark = false; await raf(); await raf(); const f = fade('#000', 'rgba(0,0,0,0)', 240); if (s.hold.isConnected) go(s, () => onScreen(of(s.hold)), 200); await f.finished; s.to = null; home(s);
   }
   return () => stage ? leave() : enter();
@@ -940,7 +994,13 @@ function picture(it, ratio, doc) { // doc: eine akte mit mehreren seiten statt e
   box.addEventListener('zoomkey', e => { wake(); const r = box.getBoundingClientRect(), { f, x, y } = e.detail; zoomTo(to.z * f, x - r.left, y - r.top); });
   box.onpointerdown = e => { if (e.button || to.z === 1 || e.target.closest('button')) return; drag = [e.clientX - to.x, e.clientY - to.y]; box.setPointerCapture(e.pointerId); box.classList.add('zieht'); };
   box.onpointermove = e => { wake(); if (!drag) return; still(); to.x = e.clientX - drag[0]; to.y = e.clientY - drag[1]; hold(to); Object.assign(v, to); kick(); }; box.onpointerup = box.onpointercancel = () => { drag = null; box.classList.remove('zieht'); };
-  box.ondblclick = e => { if (!e.target.closest('button')) grow(); };
+  box.ondblclick = e => { if (!e.target.closest('button') && !touched()) grow(); };
+  // finger: zwei finger zoomen das bild, einer verschiebt es (wie die maus), zweimal tippen füllt den schirm
+  const tips = new Map(), tip = e => { const r = box.getBoundingClientRect(); tips.set(e.pointerId, [e.clientX - r.left, e.clientY - r.top]); }; let squeeze = null, pinched = false, tapAt = 0;
+  box.addEventListener('pointerdown', e => { if (!touchy(e) || e.target.closest('button')) return; tip(e); if (tips.size === 1) pinched = false; if (tips.size !== 2) return; pinched = true; const [a, b] = [...tips.values()]; squeeze = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, z: to.z }; drag = null; box.classList.remove('zieht'); });
+  box.addEventListener('pointermove', e => { if (!tips.has(e.pointerId)) return; tip(e); if (!squeeze || tips.size < 2) return; const [a, b] = [...tips.values()]; wake(); zoomTo(squeeze.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / squeeze.d, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); });
+  box.addEventListener('pointercancel', e => { tips.delete(e.pointerId); if (tips.size < 2) squeeze = null; });
+  box.addEventListener('pointerup', e => { const many = pinched; tips.delete(e.pointerId); if (tips.size < 2) squeeze = null; if (!touchy(e) || many || e.target.closest('button')) return; const t = performance.now(); if (t - tapAt < 320) { tapAt = 0; grow(); } else tapAt = t; });
   box.onkeydown = e => { const s = doc && ({ PageDown: 1, PageUp: -1 }[e.key] || (stage?.box === box && { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key])); if (s) { e.preventDefault(); e.stopPropagation(); wake(); return box.turn(s); } const d = { '+': 1.35, '-': 1 / 1.35, '0': 0 }[e.key]; if (d === undefined || e.ctrlKey) return; e.preventDefault(); e.stopPropagation(); wake(); zoomTo(d ? to.z * d : 1, box.clientWidth / 2, box.clientHeight / 2); };
   new ResizeObserver(() => { if (to.z > 1 && box.isConnected) { hold(to); Object.assign(v, to); kick(); } }).observe(box);
   const base = () => { rough.width = Math.min(1024, m.naturalWidth); rough.height = Math.max(1, Math.round(rough.width * m.naturalHeight / m.naturalWidth)); rough.getContext('2d').drawImage(m, 0, 0, rough.width, rough.height); const r = m.naturalWidth / m.naturalHeight; if (Math.abs(r / ratio - 1) > .03) { box.style.aspectRatio = ratio = r; if (!stage) settle(); } anim(m, [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0)' }], { duration: 600 }); };
@@ -1024,6 +1084,7 @@ function look(n) {
       if (!it.dir) { c.append(el('small', '', T('{0} % DES ORDNERS', num(Math.min(100, it.size / all * 100))))); r.append(mesh(it.size / all)); } c.append(bars(facts)); r.append(c); r.style.marginTop = '10px'; b.append(r);
     }
     if (it.dir) { btn('ÖFFNEN', () => open(n), 'main'); btn('IN NEUEM TAB', () => openTab(n, true)); if (!isList(n)) btn('ALS LISTE', () => toggleList(n)); } else btn('ÖFFNEN', () => api.open(it.path).catch(x => note(x.message)), 'main');
+    if (coarse.matches && n.parent === cur() && n.parent !== home && dirNode() && n.type !== 'drive') btn('MARKIEREN', () => mark(n)); // ohne strg-taste: danach markiert jedes tippen weiter
     btn('KOPIEREN', () => take([it])); btn('UMBENENNEN', () => rename(it)); btn('EXPLORER', () => api.reveal(it.path)); btn('LÖSCHEN', () => remove([it]));
     if (!it.dir) api.visit(it.path);
     b.append(act); p.className = 'tafel' + (isText ? ' cy' : '') + (sheet ? ' breit' : ''); p.replaceChildren(f);
@@ -1125,25 +1186,42 @@ function pick(px, py) {
   return best;
 }
 const spot = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+// finger: einer verschiebt das geflecht, zwei zoomen und verschieben zugleich, langes drücken wirkt wie der rechtsklick.
+// eine datei zieht der finger erst nach langem drücken, sonst würde jedes verschieben, das auf einem knoten beginnt, zum kopieren
+const fingers = new Map(); let pinch = null, holdT = 0;
+const two = () => { const [a, b] = [...fingers.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 }; };
+function startPinch() { const t = two(); pinch = { d: t.d, z: cam.z, wx: (t.mx - vw() / 2) / cam.z + cam.x, wy: (t.my - vh() / 2) / cam.z + cam.y }; clearTimeout(holdT); drag = null; aimShort(null); hoverTo(null); }
+function movePinch() { const t = two(), z = clamp(pinch.z * t.d / pinch.d, .12, 2.6); cam.z = cam.tz = z; cam.x = cam.tx = pinch.wx - (t.mx - vw() / 2) / z; cam.y = cam.ty = pinch.wy - (t.my - vh() / 2) / z; cam.vx = cam.vy = cam.vz = 0; }
+function menuAt(n) { if (n?.open && n !== home) return toggleList(n); if (n?.item && !n.open && n.type !== 'drive') { marked.clear(); look(n); settle(); } } // was der rechtsklick tut
 cv.addEventListener('pointerdown', e => {
-  if (e.button) return; showNames(null); cv.setPointerCapture(e.pointerId); cv.focus(); const [mx, my] = spot(e), n = pick(mx, my);
-  drag = { x: mx, y: my, mx, my, cx: cam.x, cy: cam.y, node: n && n.parent === cur() && dirNode() && (n.type === 'file' || n.type === 'dir') ? n : null, hit: n, on: false };
+  if (e.button) return; showNames(null); try { cv.setPointerCapture(e.pointerId); } catch {} cv.focus(); const [mx, my] = spot(e), touch = touchy(e);
+  if (touch) { fingers.set(e.pointerId, [mx, my]); if (fingers.size === 2) return startPinch(); if (fingers.size > 2) return; }
+  const n = pick(mx, my), grab = n && n.parent === cur() && dirNode() && (n.type === 'file' || n.type === 'dir') ? n : null;
+  const d = drag = { x: mx, y: my, mx, my, cx: cam.x, cy: cam.y, node: touch ? null : grab, hit: n, on: false, touch };
+  if (touch) { clearTimeout(holdT); holdT = setTimeout(() => { if (drag !== d || d.on) return; d.held = true; d.node = grab; if (n) hoverTo(n); navigator.vibrate?.(12); }, 480); }
 });
 cv.addEventListener('pointermove', e => {
   const [mx, my] = spot(e);
+  if (touchy(e)) { if (!fingers.has(e.pointerId)) return; fingers.set(e.pointerId, [mx, my]); if (pinch) { if (fingers.size >= 2) movePinch(); return; } }
   if (drag) {
-    if (!drag.on && Math.hypot(mx - drag.x, my - drag.y) > 6) drag.on = true;
+    if (!drag.on && Math.hypot(mx - drag.x, my - drag.y) > (drag.touch ? 10 : 6)) { drag.on = true; clearTimeout(holdT); }
     if (drag.on) { drag.mx = mx; drag.my = my; if (drag.node) aimShort(shortAt(e)); if (!drag.node) { cam.x = cam.tx = drag.cx - (mx - drag.x) / cam.z; cam.y = cam.ty = drag.cy - (my - drag.y) / cam.z; cam.vx = cam.vy = 0; return; } }
   }
+  if (touchy(e) && !(drag?.on && drag.node)) return; // ein finger kennt kein überfahren, nur beim ziehen einer datei leuchtet das ziel
   const n = pick(mx, my), other = n !== hover; if (other) hoverTo(n); toward(e.clientX, e.clientY); if (!other) return; clearTimeout(peekT);
   if (n?.type === 'dir' && !n.peek && !n.open) peekT = setTimeout(() => api.peek(n.item.path).then(p => (n.peek = p), () => {}), 140);
 });
 cv.addEventListener('pointerleave', () => { if (!drag) hoverTo(null); });
 api.onunfull(() => stage?.leave());
-cv.addEventListener('pointercancel', () => { drag = null; aimShort(null); });
+cv.addEventListener('pointercancel', e => { fingers.delete(e.pointerId); if (fingers.size < 2) pinch = null; clearTimeout(holdT); drag = null; aimShort(null); });
 let tap = null;
 cv.addEventListener('pointerup', async e => {
+  if (touchy(e)) { // nach dem zoomen mit zwei fingern verschiebt der übrige finger weiter, ein tippen ist es nicht mehr
+    fingers.delete(e.pointerId); clearTimeout(holdT);
+    if (pinch) { if (fingers.size < 2) { pinch = null; const f = [...fingers.values()][0]; if (f) drag = { x: f[0], y: f[1], mx: f[0], my: f[1], cx: cam.x, cy: cam.y, node: null, hit: null, on: true, touch: true }; } return; }
+  }
   const d = drag; drag = null; if (!d) return; const [mx, my] = spot(e);
+  if (d.held && !d.on) { hoverTo(null); return menuAt(d.hit); } // lange gedrückt und nicht gezogen
   if (d.on) { // eine datei auf einen anderen ast ziehen
     aimShort(null); if (!d.node) return; const over = shortAt(e); if (over && !over.path) { if (d.node.type === 'dir') addShort(d.node.item); return; }
     const t = over ? { item: { path: over.path } } : pick(mx, my); if (!t || t === d.node || !over && !['dir', 'drive'].includes(t.type)) return;
@@ -1151,17 +1229,18 @@ cv.addEventListener('pointerup', async e => {
     const a = await ask('ÜBERTRAGEN', b => b.append(el('h2', '', list.length === 1 ? list[0].name : T('{0} OBJEKTE', list.length)), el('p', '', T('nach {0}', t.item.path))), [['KOPIEREN'], ...(move ? [['VERSCHIEBEN']] : []), ['ABBRECHEN']]);
     if (a === 'KOPIEREN' || a === 'VERSCHIEBEN') { marked.clear(); look(null); put(a === 'KOPIEREN' ? 'copy' : 'move', list, t.item.path); } return;
   }
-  const n = d.hit; if (tap && !e.ctrlKey && performance.now() - tap.t < 480 && (sel === tap.n)) return; tap = null; // der zweite klick gilt noch demselben knoten, auch wenn das geflecht schon weiterrückt
-  if (!n) { if (sel || marked.size) { marked.clear(); look(null); settle(); fold(); } return; }
-  if (e.ctrlKey && n.item && n.type !== 'drive' && n.parent !== home && !n.open) return mark(n);
+  const n = d.hit; if (tap && !e.ctrlKey && performance.now() - tap.t < 480 && (sel === tap.n)) { if (d.touch) { const it = tap.n.item; tap = null; launch(it); } return; } tap = null; // der zweite klick gilt noch demselben knoten, auch wenn das geflecht schon weiterrückt. mit dem finger ist er der doppelklick
+  if (d.touch) hoverTo(null);
+  if (!n) { if (sel || marked.size) { marked.clear(); look(null); settle(); fold(); } else if (d.touch) back(); return; } // mit dem finger: tippen ins leere geht zurück
+  if ((e.ctrlKey || (d.touch && marked.size)) && n.item && n.type !== 'drive' && n.parent !== home && !n.open) return mark(n); // mit dem finger: ist schon etwas markiert, markiert jedes tippen weiter
   if (marked.size) { marked.clear(); look(null); }
   if (n.type === 'file') { if (!e.ctrlKey) tap = { n, t: performance.now() }; if (sel === n) return; look(n); settle(); } else open(n);
 });
 function mark(n) { const p = n.item.path; marked.has(p) ? marked.delete(p) : marked.set(p, n.item); look(null); settle(); }
 cv.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
 cv.addEventListener('auxclick', e => { if (e.button === 1) openTab(pick(...spot(e))); }); // mittlere taste: im hintergrund öffnen
-cv.addEventListener('dblclick', e => { if (tap && !e.ctrlKey && sel === tap.n) launch(tap.n.item); tap = null; });
-cv.addEventListener('contextmenu', e => { const n = pick(...spot(e)); if (n?.open && n !== home) return toggleList(n); if (n?.item && !n.open && n.type !== 'drive') { marked.clear(); look(n); settle(); } });
+cv.addEventListener('dblclick', e => { if (touched()) return; if (tap && !e.ctrlKey && sel === tap.n) launch(tap.n.item); tap = null; });
+cv.addEventListener('contextmenu', e => { e.preventDefault(); if (!touched()) menuAt(pick(...spot(e))); });
 // touchpad: zwei finger verschieben das geflecht, auseinanderziehen zoomt. chromium meldet beides als rad, das zoomen mit strg
 let padUntil = 0;
 const fromPad = e => { const t = performance.now(), pad = !e.ctrlKey && e.deltaMode === 0 && (e.deltaX !== 0 || (e.wheelDeltaY && e.wheelDeltaY % 120 !== 0)); if (pad) padUntil = t + 300; return pad || (!e.ctrlKey && t < padUntil); };
@@ -1207,6 +1286,7 @@ addEventListener('keydown', e => {
   if (e.key.length === 1 && !e.altKey && e.key !== ' ') { e.preventDefault(); openFind(e.key); }
 });
 api.onback(() => { if (!closeAsk) back(); });
+window.fpIdle = () => path.length < 2 && !sel && !marked.size && !closeAsk && !stage && !$('#find').value && !document.fullscreenElement; // android: nichts mehr zurückzunehmen, die zurück-taste schickt die app in den hintergrund
 api.onchanged(p => { if (!busy && !drag && !closeAsk && dirNode()?.item.path === p) refresh(); });
 new ResizeObserver(() => { frameLines(); if (home) { showList(); aim(); showTabs(); } }).observe(cv);
 
