@@ -3,7 +3,11 @@
 const $ = s => document.querySelector(s);
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const CY = '#4ce7f3', ON = '#38322f', FONT = 'Bahnschrift, "Segoe UI", "Yu Gothic UI", sans-serif';
+// pfade: windows trennt mit \ und kennt keinen unterschied zwischen groß und klein, linux trennt mit / und unterscheidet. DIV ist der trenner
+const WIN = api.win, DIV = WIN ? '\\' : '/';
+const caseKey = s => (WIN ? s.toLowerCase() : s), trimSep = s => (WIN ? s.replace(/\\+$/, '') : s.length > 1 ? s.replace(/\/+$/, '') : s);
+const inDir = d => { d = trimSep(d); return d.endsWith(DIV) ? d : d + DIV; }; // so beginnt alles, was in diesem ordner liegt
+const CY = '#4ce7f3', ON = '#38322f', FONT = 'Bahnschrift, "Segoe UI", "Yu Gothic UI", "Noto Sans", "Noto Sans CJK JP", Ubuntu, Cantarell, sans-serif';
 // farben der zeichenfläche. ON steht immer auf türkis, PAPER auf INK
 const HELL = { INK: '#38322f', PAPER: '#fff', LINE: '#c2bfbd', MAIN: '#77716d', RAY: '#dcdad9', HALO: 'rgba(255,255,255,.9)', FACE: '#fff', RIM: '#d9d7d6', BLANK: '#e4e2e4', BACK: '#f1f0f2', HAZE: '#fff', GHOST: '84,84,130', DEEP: 1 };
 const DUNKEL = { INK: '#dedbd8', PAPER: '#131416', LINE: '#45474d', MAIN: '#96928f', RAY: '#25272b', HALO: 'rgba(17,18,20,.92)', FACE: '#17181b', RIM: '#33353a', BLANK: '#1f2125', BACK: '#101113', HAZE: '#121315', GHOST: '150,158,225', DEEP: 1.15 };
@@ -565,8 +569,10 @@ function openTab(n, front) { // der ast bis zu diesem ordner wird in den neuen t
 
 // ---------- ordner unten rechts ----------
 let shorts = null; // [{ name, path }], beim ersten start die üblichen ordner
-const same = (a, b) => a.replace(/\\+$/, '').toLowerCase() === b.replace(/\\+$/, '').toLowerCase();
-const within = (p, dir) => same(p, dir) || p.toLowerCase().startsWith(dir.replace(/\\+$/, '').toLowerCase() + '\\');
+const same = (a, b) => caseKey(trimSep(a)) === caseKey(trimSep(b));
+const within = (p, dir) => same(p, dir) || caseKey(p).startsWith(caseKey(inDir(dir)));
+// auf welchem laufwerk etwas liegt. verschieben geht nur innerhalb eines laufwerks
+const driveOf = p => WIN ? p[0].toLowerCase() : home?.kids.filter(k => k.type === 'drive' && within(p, k.item.path)).sort((a, b) => b.item.path.length - a.item.path.length)[0]?.item.path || '/';
 function keepShorts() { api.settings({ shortcuts: shorts }).catch(x => note(x.message)); showShorts(); }
 function addShort(it) { if (shorts.some(s => same(s.path, it.path))) return note('Liegt schon unten rechts.'); shorts.push({ name: it.name, path: it.path }); keepShorts(); }
 function showShorts() {
@@ -598,7 +604,7 @@ function hud() {
   if (d) {
     add('NEUER ORDNER', newFolder); if (!isList(c)) add('NACH ' + sort, () => { const s = ['NAME', 'DATUM', 'GRÖSSE']; sort = s[(s.indexOf(sort) + 1) % 3]; cutTo(path.indexOf(d)); d.kids.forEach(kill); d.kids = []; refresh(false); });
     if (c.type !== 'home') add(isList(c) ? 'ALS GEFLECHT' : 'ALS LISTE', () => toggleList(c)); add('EXPLORER', () => api.reveal(d.item.path));
-    if (buffer && !busy) { add('HIERHER KOPIEREN', () => put('copy', buffer, d.item.path), 1); if (buffer.every(i => i.path[0].toLowerCase() === d.item.path[0].toLowerCase())) add('HIERHER VERSCHIEBEN', () => put('move', buffer, d.item.path), 1); }
+    if (buffer && !busy) { add('HIERHER KOPIEREN', () => put('copy', buffer, d.item.path), 1); if (buffer.every(i => driveOf(i.path) === driveOf(d.item.path))) add('HIERHER VERSCHIEBEN', () => put('move', buffer, d.item.path), 1); }
   }
   else if (c.type === 'group') add(isList(c) ? 'ALS GEFLECHT' : 'ALS LISTE', () => toggleList(c));
   $('#gear span').textContent = T('EINSTELLUNGEN'); $('.ruf').textContent = T('SUCHE'); $('#find').placeholder = d ? short(d.label.toUpperCase(), 20) : T('ALLE LAUFWERKE'); showList();
@@ -929,7 +935,9 @@ function picture(it, ratio, doc) { // doc: eine akte mit mehreren seiten statt e
   const flat = async () => { still(); const far = to.z > 1; Object.assign(to, { z: 1, x: 0, y: 0 }); kick(); if (far) await wait(300); Object.assign(v, to); m.style.transform = ''; lay.hidden = true; };
   const wake = () => { box.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => box.classList.add('idle'), 2200); };
   const grow = wholeScreen(box, m, () => [m.naturalWidth, m.naturalHeight], { first: box, veil: lay, begin: fetchAll, before: flat, grow: () => { if (!calm && rough.width) { fx = { t0: performance.now(), ramp: 380 }; kick(); } }, after: () => { wake(); enhance(); } }); // schon beim wachsen zerfällt das bild in blöcke, die abtastzeile holt es zurück
-  box.addEventListener('wheel', e => { e.preventDefault(); wake(); const r = box.getBoundingClientRect(); zoomTo(to.z * Math.exp(-clamp(e.deltaY * outerWidth / innerWidth, -600, 600) * .003), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+  box.addEventListener('wheel', e => { e.preventDefault(); wake(); if (fromPad(e)) { if (to.z === 1) return; still(); to.x -= e.deltaX; to.y -= e.deltaY; hold(to); Object.assign(v, to); kick(); return; }
+    const r = box.getBoundingClientRect(); zoomTo(to.z * Math.exp(-clamp(e.deltaY * outerWidth / innerWidth, -600, 600) * (e.ctrlKey ? .012 : .003)), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+  box.addEventListener('zoomkey', e => { wake(); const r = box.getBoundingClientRect(), { f, x, y } = e.detail; zoomTo(to.z * f, x - r.left, y - r.top); });
   box.onpointerdown = e => { if (e.button || to.z === 1 || e.target.closest('button')) return; drag = [e.clientX - to.x, e.clientY - to.y]; box.setPointerCapture(e.pointerId); box.classList.add('zieht'); };
   box.onpointermove = e => { wake(); if (!drag) return; still(); to.x = e.clientX - drag[0]; to.y = e.clientY - drag[1]; hold(to); Object.assign(v, to); kick(); }; box.onpointerup = box.onpointercancel = () => { drag = null; box.classList.remove('zieht'); };
   box.ondblclick = e => { if (!e.target.closest('button')) grow(); };
@@ -1059,7 +1067,7 @@ function askName(tab, value, run) {
   return ask(tab, (b, d) => { b.append(i, er); i.onkeydown = e => { if (e.key === 'Enter') send(d); }; setTimeout(() => { const k = value.lastIndexOf('.'); i.setSelectionRange(0, k > 0 ? k : value.length); }); }, [['OK', send], ['ABBRECHEN', d => d(null)]]);
 }
 async function newFolder() { const d = dirNode(), p = await askName('NEUER ORDNER', T('Neuer Ordner'), name => api.mkdir({ dir: d.item.path, name })); if (p) refresh(); }
-async function rename(it) { const p = await askName('UMBENENNEN', it.name, name => { if (deck && within(deck.it.path, it.path)) closeDeck(); return api.rename({ from: it.path, name }); }); if (!p) return; if (buffer) for (const b of buffer) if (b.path === it.path) { b.path = p; b.name = p.split('\\').pop(); } look(null); aim(); refresh(); }
+async function rename(it) { const p = await askName('UMBENENNEN', it.name, name => { if (deck && within(deck.it.path, it.path)) closeDeck(); return api.rename({ from: it.path, name }); }); if (!p) return; if (buffer) for (const b of buffer) if (b.path === it.path) { b.path = p; b.name = p.split(DIV).pop(); } look(null); aim(); refresh(); }
 // löschen ist nur vorführung: der hauptprozess kennt keinen löschbefehl für nutzerdateien
 async function remove(list) {
   const a = await ask('LÖSCHEN  /  NUR VORFÜHRUNG', b => b.append(el('h2', '', list.length === 1 ? list[0].name : T('{0} OBJEKTE', list.length)), el('p', '', T('Verschwindet nur aus dieser Ansicht. Auf der Platte bleibt alles, wie es ist.'))), [['LÖSCHEN'], ['BEHALTEN']]);
@@ -1075,7 +1083,7 @@ function openFind(c) { const f = $('#find'); if (c !== undefined) f.value = c; f
 const chase = on => $('#such').classList.toggle('jagt', on);
 function halt(keep) { clearTimeout(hunt.t); hunt.id++; hunt.list = []; hunt.at = -1; hunt.done = true; hunt.seen = 0; hunt.fresh = true; chase(false); if (!keep) $('#funde').hidden = true; api.unsearch().catch(() => {}); }
 function track2(q) {
-  halt(q.length > 1); if (q.length < 2) return; const d = dirNode(), id = hunt.id; hunt.done = false; hunt.base = d ? d.item.path.replace(/\\+$/, '') + '\\' : ''; chase(true);
+  halt(q.length > 1); if (q.length < 2) return; const d = dirNode(), id = hunt.id; hunt.done = false; hunt.base = d ? inDir(d.item.path) : ''; chase(true);
   hunt.t = setTimeout(() => api.search({ id, q, deep: !!d, dirs: d ? [d.item.path] : home.kids.filter(k => k.type === 'drive').map(k => k.item.path) }).catch(x => { if (id === hunt.id) note(x.message); }), 240);
 }
 api.onfound(r => { if (r.id !== hunt.id) return; const from = hunt.list.length; hunt.list.push(...r.items.filter(i => !pretend.has(i.path))); hunt.done = r.done; hunt.seen = r.seen; if (r.done) chase(false); showFinds(from); });
@@ -1088,12 +1096,12 @@ function showFinds(from) {
   p.querySelector('.tab').textContent = T('{0} TREFFER', hunt.list.length); info.textContent = T('{0} ORDNER GEPRÜFT', num(hunt.seen)); state.textContent = T(hunt.done ? 'FERTIG' : 'LÄUFT'); state.className = hunt.done ? '' : 'an';
   hunt.list.slice(from).forEach((it, k) => {
     const nr = from + k + 1, r = el('button', it.dir ? 'dir' : ''), n = el('b'), i = it.name.toLowerCase().indexOf(q), last = () => n.replaceChildren(it.name.slice(0, i), el('mark', '', it.name.slice(i, i + q.length)), it.name.slice(i + q.length)), way = it.path.slice(hunt.base.length, -it.name.length - 1), t = el('span');
-    t.append(n, el('small', '', way.split('\\').filter(Boolean).join('  ›  ') || '\\')); r.append(el('i', '', String(nr).padStart(2, '0')), t, el('em', '', it.dir ? T('EIN ORDNER') : short(ext(it).toUpperCase(), 5))); r.title = it.path; r.tabIndex = -1; r.onclick = () => goFind(it); box.append(r); if (nr > 14 || calm) last(); else decode(n, it.name, last);
+    t.append(n, el('small', '', way.split(DIV).filter(Boolean).join('  ›  ') || DIV)); r.append(el('i', '', String(nr).padStart(2, '0')), t, el('em', '', it.dir ? T('EIN ORDNER') : short(ext(it).toUpperCase(), 5))); r.title = it.path; r.tabIndex = -1; r.onclick = () => goFind(it); box.append(r); if (nr > 14 || calm) last(); else decode(n, it.name, last);
   });
   if (!hunt.list.length && hunt.done) box.append(el('p', '', T(hunt.base ? 'In den Unterordnern nichts gefunden.' : 'NICHTS GEFUNDEN')));
 }
 async function goFind(it) { // ast bis zum treffer aufbauen, eine datei gleich zeigen
-  cv.focus(); closeFind(true); const dir = it.dir ? it.path : it.path.slice(0, it.path.lastIndexOf('\\') + 1); await jump(dir); if (it.dir) return;
+  cv.focus(); closeFind(true); const dir = it.dir ? it.path : it.path.slice(0, it.path.lastIndexOf(DIV) + 1); await jump(dir); if (it.dir) return;
   let n = cur(); if (!n.item || !same(n.item.path, dir)) return;
   for (let i = 0; i < 4; i++) { if (n.rows) return pickRow(n, it); const k = n.kids.find(k => k.type === 'file' && k.item.path === it.path); if (k) { look(k); return settle(); } const m = n.kids.find(k => k.type === 'group' && k.items.some(i => i.path === it.path)); if (!m) return; await open(m); if (cur() !== m) return; n = m; }
 }
@@ -1139,7 +1147,7 @@ cv.addEventListener('pointerup', async e => {
   if (d.on) { // eine datei auf einen anderen ast ziehen
     aimShort(null); if (!d.node) return; const over = shortAt(e); if (over && !over.path) { if (d.node.type === 'dir') addShort(d.node.item); return; }
     const t = over ? { item: { path: over.path } } : pick(mx, my); if (!t || t === d.node || !over && !['dir', 'drive'].includes(t.type)) return;
-    const list = marked.has(d.node.item.path) ? [...marked.values()] : [d.node.item], move = list.every(i => i.path[0].toLowerCase() === t.item.path[0].toLowerCase());
+    const list = marked.has(d.node.item.path) ? [...marked.values()] : [d.node.item], move = list.every(i => driveOf(i.path) === driveOf(t.item.path));
     const a = await ask('ÜBERTRAGEN', b => b.append(el('h2', '', list.length === 1 ? list[0].name : T('{0} OBJEKTE', list.length)), el('p', '', T('nach {0}', t.item.path))), [['KOPIEREN'], ...(move ? [['VERSCHIEBEN']] : []), ['ABBRECHEN']]);
     if (a === 'KOPIEREN' || a === 'VERSCHIEBEN') { marked.clear(); look(null); put(a === 'KOPIEREN' ? 'copy' : 'move', list, t.item.path); } return;
   }
@@ -1154,7 +1162,21 @@ cv.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); 
 cv.addEventListener('auxclick', e => { if (e.button === 1) openTab(pick(...spot(e))); }); // mittlere taste: im hintergrund öffnen
 cv.addEventListener('dblclick', e => { if (tap && !e.ctrlKey && sel === tap.n) launch(tap.n.item); tap = null; });
 cv.addEventListener('contextmenu', e => { const n = pick(...spot(e)); if (n?.open && n !== home) return toggleList(n); if (n?.item && !n.open && n.type !== 'drive') { marked.clear(); look(n); settle(); } });
-cv.addEventListener('wheel', e => { showNames(null); const [mx, my] = spot(e), f = Math.exp(-e.deltaY * .0014), z = clamp(cam.tz * f, .12, 2.6), wx = (mx - vw() / 2) / cam.tz + cam.tx, wy = (my - vh() / 2) / cam.tz + cam.ty; cam.tx = wx - (mx - vw() / 2) / z; cam.ty = wy - (my - vh() / 2) / z; cam.tz = z; }, { passive: true });
+// touchpad: zwei finger verschieben das geflecht, auseinanderziehen zoomt. chromium meldet beides als rad, das zoomen mit strg
+let padUntil = 0;
+const fromPad = e => { const t = performance.now(), pad = !e.ctrlKey && e.deltaMode === 0 && (e.deltaX !== 0 || (e.wheelDeltaY && e.wheelDeltaY % 120 !== 0)); if (pad) padUntil = t + 300; return pad || (!e.ctrlKey && t < padUntil); };
+// verschieben folgt den fingern unmittelbar, ohne die feder der kamera. sonst läuft das geflecht nach und schießt übers ziel
+const zoomAt = (mx, my, f) => { const z = clamp(cam.tz * f, .12, 2.6), wx = (mx - vw() / 2) / cam.tz + cam.tx, wy = (my - vh() / 2) / cam.tz + cam.ty; cam.tx = wx - (mx - vw() / 2) / z; cam.ty = wy - (my - vh() / 2) / z; cam.tz = z; };
+cv.addEventListener('wheel', e => { e.preventDefault(); showNames(null); if (fromPad(e)) { cam.x = cam.tx += e.deltaX / cam.z; cam.y = cam.ty += e.deltaY / cam.z; cam.vx = cam.vy = 0; return; }
+  zoomAt(...spot(e), Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0014))); }, { passive: false });
+// x11 kennt kein zusammenziehen auf dem touchpad. touchegg schickt es stattdessen als strg + plus/minus. gezoomt wird dort, wo der zeiger steht
+let ptr = [innerWidth / 2, innerHeight / 2]; addEventListener('pointermove', e => { ptr = [e.clientX, e.clientY]; }, true);
+addEventListener('keydown', e => {
+  if (!e.ctrlKey) return; const d = { NumpadAdd: 1, NumpadSubtract: -1 }[e.code] ?? { '+': 1, '=': 1, '-': -1 }[e.key]; if (!d) return;
+  e.preventDefault(); e.stopImmediatePropagation(); const f = 1.1 ** d, under = document.elementsFromPoint(...ptr), pic = under.find(x => x.classList?.contains('bild'));
+  if (pic) return void pic.dispatchEvent(new CustomEvent('zoomkey', { detail: { f, x: ptr[0], y: ptr[1] } }));
+  if (stage || closeAsk || !home || !under.includes(cv)) return; showNames(null); const r = cv.getBoundingClientRect(); zoomAt(ptr[0] - r.left, ptr[1] - r.top, f);
+}, true);
 addEventListener('mouseup', e => { if (e.button === 3 && !closeAsk) back(); });
 addEventListener('keydown', e => {
   if (stage) { if (e.key === 'Escape') { e.preventDefault(); stage.leave(); } return; } if (closeAsk) { if (e.key === 'Escape') closeAsk(null); return; } if (!home) return;
