@@ -4,9 +4,9 @@
 
 **A file manager that draws your folders as a growing tree of branches.**
 
-### [⬇ Download for Windows](https://github.com/SikClashie/File-Pass/releases/latest/download/File-Pass-win-x64.zip)
+### ⬇ Download for [Windows](https://github.com/SikClashie/File-Pass/releases/latest/download/File-Pass-win-x64.zip) · [Linux](https://github.com/SikClashie/File-Pass/releases/latest/download/File-Pass-linux-x64.tar.gz) · [Android](https://github.com/SikClashie/File-Pass/releases/latest/download/File-Pass-android-test.apk)
 
-[All releases](https://github.com/SikClashie/File-Pass/releases) · Build it yourself for [Linux](#linux) and [Android tablets](#android-tablet-test-build)
+The Linux and Android downloads are untested builds · [All releases](https://github.com/SikClashie/File-Pass/releases)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/title-dark.png">
@@ -26,8 +26,8 @@ It is made for anyone who would like a different UI experience for a change, and
 | | How to get it | Notes |
 |---|---|---|
 | **Windows** 10 or 11, 64-bit | [Download the zip](https://github.com/SikClashie/File-Pass/releases/latest/download/File-Pass-win-x64.zip), extract it and start `File-Pass.exe` | Not code-signed, so Windows may ask for confirmation on first launch |
-| **Linux** x64 | [Build from source](#run-from-source) | Network drives and the data stream are untested, see [Linux](#linux) |
-| **Android** 8.0 or newer, tablet | [Build the APK](#android-tablet-test-build) | Test build with touch controls, without the network layer and data stream |
+| **Linux** x64 | [Download the tar.gz](https://github.com/SikClashie/File-Pass/releases/latest/download/File-Pass-linux-x64.tar.gz), extract it and start `File-Pass` | **Untested build.** The network layer and data stream have never run on Linux, see [Linux](#linux) |
+| **Android** 8.0 or newer, tablet | [Download the APK](https://github.com/SikClashie/File-Pass/releases/latest/download/File-Pass-android-test.apk) and open it on the tablet | **Untested build**, debug-signed. Touch controls, without the network layer and data stream, see [Android](#android-tablet-test-build) |
 
 ## Screenshots
 
@@ -110,7 +110,14 @@ On the network layer, hosts and their shares are branches too. The local layer s
 
 ## Linux
 
-File-Pass also runs on Linux (tested target: x64 with GNOME). There is no ready-made download yet: [get the source](#run-from-source), then `npm run build:linux` writes the program to `programm/File-Pass-linux-x64/File-Pass`. The differences to Windows:
+File-Pass also runs on Linux (tested target: x64 with GNOME). [Download the tar.gz](https://github.com/SikClashie/File-Pass/releases/latest/download/File-Pass-linux-x64.tar.gz), an untested build, and start it with:
+
+```
+tar xf File-Pass-linux-x64.tar.gz
+./File-Pass-linux-x64/File-Pass
+```
+
+To build it yourself, see [Run from source](#run-from-source). The differences to Windows:
 
 - **Drives** are `/` and everything mounted under `/media`, `/run/media` and `/mnt`.
 - **Network drives** are mounted SMB, NFS and SSHFS shares. This part and the data stream have not been tested on Linux yet.
@@ -134,7 +141,7 @@ File-Pass also runs on Linux (tested target: x64 with GNOME). There is no ready-
 
 ## Android (tablet test build)
 
-There is an Android version for trying the interface on a tablet. There is no ready-made APK yet, see [Build](#build). It is the same interface (`src/index.html`, `app.js`, `style.css`, `sprache.js`), shown in a WebView. Only the part that `src/main.js` does under Electron is written again for Android, in Java under `android/`.
+There is an Android version for trying the interface on a tablet. [Download the APK](https://github.com/SikClashie/File-Pass/releases/latest/download/File-Pass-android-test.apk), an untested, debug-signed build, and open it on the tablet. Android asks whether to allow installing from this source. If it reports a conflict with an installed version, uninstall that one first. You can also [build it yourself](#build). It is the same interface (`src/index.html`, `app.js`, `style.css`, `sprache.js`), shown in a WebView. Only the part that `src/main.js` does under Electron is written again for Android, in Java under `android/`.
 
 **How it works**
 
