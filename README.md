@@ -23,7 +23,7 @@ Get the zip from [Releases](https://github.com/SikClashie/File-Pass/releases), e
 - **Enhance:** scroll into a preview image and it breaks into blocks, gets scanned and comes back sharp.
 - **Music and video:** built-in player with waveform seeking and a live spectrum or oscilloscope. Playback continues while you browse.
 - **Search:** filters the open folder instantly and searches all subfolders, or every drive from HOME.
-- **Network layer:** network drives, hosts and their shares live on a second layer behind your local drives. It shows faintly behind the branches, large, small or not at all. Click its center, use the layer switch or press Ctrl+E to change layers. In the settings you choose between diving in directly and a stack that tilts both layers into view. Not available on Android.
+- **Network layer:** network drives, hosts and their shares live on a second layer behind your local drives. It shows faintly behind the branches, large, small or not at all. Click its center, use the layer switch or press Ctrl+E to change layers. In the settings you choose between diving in directly and a stack that tilts both layers into view, with your other tabs as sub-layers. Not available on Android.
 - **Data stream:** CPU, memory, network traffic and the system event log scroll quietly in the background. All values are real, and it can be turned off in the settings. Not available on Android.
 - **Tabs and pinned folders**
 - **Light and dark mode**
@@ -52,7 +52,8 @@ Get the zip from [Releases](https://github.com/SikClashie/File-Pass/releases), e
 | Image or document preview: wheel, drag, double-click | Zoom, pan, full screen |
 | Page Up, Page Down in a document | Previous, next page. Arrow keys work in full screen |
 | Video: click, double-click, Space | Play or pause, full screen |
-| Drag the background, wheel | Pan, zoom |
+| Drag the background, wheel | Pan, zoom. If a mouse wheel is ever mistaken for a touchpad, set it to always zoom in the settings |
+| Click an empty spot | Back one level |
 | Touchpad: two fingers, pinch | Pan, zoom (also in the image preview). Ctrl+Plus/Minus zooms at the pointer |
 | Ctrl+click, Space | Select several |
 | Just type, Ctrl+F | Search |

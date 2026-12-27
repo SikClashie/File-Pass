@@ -517,7 +517,7 @@ function frame(t) {
     dpr = devicePixelRatio; const w = Math.round(vw() * dpr), h = Math.round(vh() * dpr); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     for (const k of ['x', 'y', 'z']) damp(cam, k, dt);
     step(home, dt); for (const p of path) for (const k of p.kids) step(k, dt); for (const d of [...dying]) step(d, dt);
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); g.setTransform(dpr, 0, 0, dpr, 0, 0); safe(backdrop); safe(stream); safe(farTree); safe(flyby, false); pileK = calm ? +!!pile : pileK + ((pile && !(pile.done && pile.at === !!home.net) ? 1 : 0) - pileK) * (1 - Math.exp(-dt * 11)); if (!pile) paintTree(w, h); safe(flyby, true); safe(drawRim);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); g.setTransform(dpr, 0, 0, dpr, 0, 0); safe(backdrop); safe(stream); safe(farTree); safe(flyby, false); pileK = calm ? +!!pile : pileK + ((pile && !(pile.done && pile.at?.live) ? 1 : 0) - pileK) * (1 - Math.exp(-dt * 11)); if (!pile) paintTree(w, h); safe(flyby, true); safe(drawRim);
   }
 }
 function paintTree(w, h) {
@@ -622,12 +622,12 @@ let tabId = 0;
 const newTree = net => { const h = net === true ? node('home', 'netz', 'NETZWERK', null, { net }) : node('home', 'home', 'HOME', null); h.open = 1; return h; };
 function addTab(h, p = [h]) { const t = { id: ++tabId, home: h, path: p }; tabs.splice(tabs.indexOf(tab) + 1, 0, t); return t; }
 const newTab = () => goTab(addTab(newTree()));
-function goTab(t) {
+function goTab(t, still) { // still: der baum steht schon fertig da, etwa aus dem ebenenstapel
   if (t === tab || closeAsk) return; cur().keep = null; token++; showNames(null); closeFind(true); marked.clear(); look(null); hover = null; drag = null; dying.clear(); dive = null;
   if (tab) Object.assign(tab, { home, path, cam: { ...cam } }); tab = t; ({ home, path } = t); if (t.cam) Object.assign(cam, t.cam); room = 0;
-  regrow();
+  if (!still) regrow();
   if (!home.kids.length) { Object.assign(cam, { x: 0, y: 0, z: .45, vx: 0, vy: 0, vz: 0 }); return open(home); }
-  stretch(); aim(); if (!t.cam) Object.assign(cam, { x: cam.tx, y: cam.ty, vx: 0, vy: 0 }); cam.z = cam.tz * .8; hud(); refresh();
+  stretch(); aim(); if (!t.cam) Object.assign(cam, { x: cam.tx, y: cam.ty, vx: 0, vy: 0 }); cam.z = cam.tz * .8; if (still) Object.assign(cam, { x: cam.tx, y: cam.ty, z: cam.tz, vx: 0, vy: 0, vz: 0 }); hud(); return refresh();
 }
 function regrow() { // das geflecht baut sich von HOME bis zum offenen ast wieder auf
   const s = performance.now(); path.forEach((p, d) => { p.wait = false; p.kids.forEach((k, i) => { k.grow = k.lit = 0; k.start = s + (path.includes(k) ? d * 90 : d * 90 + 70 + i * Math.min(16, 300 / p.kids.length)); }); }); home.start = s;
@@ -832,6 +832,7 @@ function setup() {
     row('ANSICHT', 'Farben der Oberfläche', ['HELL', 'DUNKEL', 'WIE WINDOWS'], () => prefs.theme, v => { keep({ theme: v }); paint(); });
     row('TONBILD', 'Beim Abspielen von Ton und Video', ['RAHMEN', 'SCOPE', 'BEIDES', 'AUS'], () => prefs.tone, v => { keep({ tone: v }); if (sel) settle(); });
     row('DOPPELKLICK', 'Auf Lieder und Videos: hier abspielen oder mit dem Windows-Programm öffnen', ['ABSPIELEN', 'ÖFFNEN'], () => prefs.dbl, v => keep({ dbl: v }));
+    if (layered()) row('MAUSRAD', 'Automatisch: das Rad zoomt, ein Touchpad verschiebt', ['AUTOMATISCH', 'ZOOMEN'], () => prefs.wheel, v => keep({ wheel: v }));
     row('SPRACHE', 'Language, 言語', ['WIE WINDOWS', 'DEUTSCH', 'ENGLISH', '日本語'], () => prefs.lang, v => { keep({ lang: v }); speak(true); closeAsk(null); setup(); });
     row('VERSTECKTE ORDNER UND DATEIEN', 'Erscheinen blass zwischen den anderen', ['AUS', 'AN'], () => prefs.hidden ? 'AN' : 'AUS', v => { if (prefs.hidden === (v === 'AN')) return; keep({ hidden: v === 'AN' }); for (const p of path) for (const k of p.kids) k.peek = k.sprigs = null; if (dirNode()) refresh(false); });
     if (layered()) row('EBENENWECHSEL', 'Direkt eintauchen oder beide Ebenen im Stapel zeigen', ['DIREKT', 'STAPEL'], () => prefs.hop, v => keep({ hop: v }));
@@ -1221,10 +1222,10 @@ function startPinch() { const t = two(); pinch = { d: t.d, z: cam.z, wx: (t.mx -
 function movePinch() { const t = two(), z = clamp(pinch.z * t.d / pinch.d, .12, 2.6); cam.z = cam.tz = z; cam.x = cam.tx = pinch.wx - (t.mx - vw() / 2) / z; cam.y = cam.ty = pinch.wy - (t.my - vh() / 2) / z; cam.vx = cam.vy = cam.vz = 0; }
 function menuAt(n) { if (n?.type === 'host') return; if (n?.open && n !== home) return toggleList(n); if (n?.item && !n.open && n.type !== 'drive') { marked.clear(); look(n); settle(); } } // was der rechtsklick tut
 cv.addEventListener('pointerdown', e => {
-  if (e.button) return; showNames(null); try { cv.setPointerCapture(e.pointerId); } catch {} cv.focus(); const [mx, my] = spot(e), touch = touchy(e);
+  if (e.button) return; const popped = !$('#names').hidden; showNames(null); try { cv.setPointerCapture(e.pointerId); } catch {} cv.focus(); const [mx, my] = spot(e), touch = touchy(e);
   if (touch) { fingers.set(e.pointerId, [mx, my]); if (fingers.size === 2) return startPinch(); if (fingers.size > 2) return; }
   const n = pick(mx, my), grab = n && n.parent === cur() && dirNode() && (n.type === 'file' || n.type === 'dir') ? n : null;
-  const d = drag = { x: mx, y: my, mx, my, cx: cam.x, cy: cam.y, node: touch ? null : grab, hit: n, on: false, touch };
+  const d = drag = { x: mx, y: my, mx, my, cx: cam.x, cy: cam.y, node: touch ? null : grab, hit: n, on: false, touch, popped };
   if (touch) { clearTimeout(holdT); holdT = setTimeout(() => { if (drag !== d || d.on) return; d.held = true; d.node = grab; if (n) hoverTo(n); navigator.vibrate?.(12); }, 480); }
 });
 cv.addEventListener('pointermove', e => {
@@ -1259,19 +1260,25 @@ cv.addEventListener('pointerup', async e => {
   const n = d.hit; if (tap && !e.ctrlKey && performance.now() - tap.t < 480 && (sel === tap.n)) { if (d.touch) { const it = tap.n.item; tap = null; launch(it); } return; } tap = null; // der zweite klick gilt noch demselben knoten, auch wenn das geflecht schon weiterrückt. mit dem finger ist er der doppelklick
   if (d.touch) hoverTo(null);
   if (!n && atFar(mx, my)) { overFar(false); return plunge(); } // die blasse ebene im hintergrund
-  if (!n) { if (sel || marked.size) { marked.clear(); look(null); settle(); fold(); } else if (d.touch) back(); return; } // mit dem finger: tippen ins leere geht zurück
+  if (!n) { if (sel || marked.size) { marked.clear(); look(null); settle(); fold(); } else emptied(d); return; }
   if ((e.ctrlKey || (d.touch && marked.size)) && n.item && n.type !== 'drive' && n.parent !== home && !n.open) return mark(n); // mit dem finger: ist schon etwas markiert, markiert jedes tippen weiter
   if (marked.size) { marked.clear(); look(null); }
   if (n.type === 'file') { if (!e.ctrlKey) tap = { n, t: performance.now() }; if (sel === n) return; look(n); settle(); } else open(n);
 });
+let emptyAt = 0;
+function emptied(d) { // klick ins leere geht eine stufe zurück. was offen darüber liegt, geht zuerst zu. ein doppelklick zählt einmal
+  if (!d.touch && (d.popped || performance.now() - emptyAt < 260)) return; emptyAt = performance.now(); if ($('#find').value) return closeFind(); back();
+}
 function mark(n) { const p = n.item.path; marked.has(p) ? marked.delete(p) : marked.set(p, n.item); look(null); settle(); }
 cv.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
 cv.addEventListener('auxclick', e => { if (e.button === 1) openTab(pick(...spot(e))); }); // mittlere taste: im hintergrund öffnen
 cv.addEventListener('dblclick', e => { if (touched()) return; if (tap && !e.ctrlKey && sel === tap.n) launch(tap.n.item); tap = null; });
 cv.addEventListener('contextmenu', e => { e.preventDefault(); if (!touched()) menuAt(pick(...spot(e))); });
 // touchpad: zwei finger verschieben das geflecht, auseinanderziehen zoomt. chromium meldet beides als rad, das zoomen mit strg
-let padUntil = 0;
-const fromPad = e => { const t = performance.now(), pad = !e.ctrlKey && e.deltaMode === 0 && (e.deltaX !== 0 || (e.wheelDeltaY && e.wheelDeltaY % 120 !== 0)); if (pad) padUntil = t + 300; return pad || (!e.ctrlKey && t < padUntil); };
+// ein rad mit feinen rasten schickt genauso krumme schritte wie ein touchpad. nur dieses bewegt sich in einem ereignis nach beiden seiten.
+// unter windows zoomt das rad deshalb, bis sich ein touchpad so verraten hat. unter linux gelten krumme schritte gleich als touchpad
+let padUntil = 0, padSeen = !WIN;
+const fromPad = e => { if (prefs.wheel === 'ZOOMEN') return false; const t = performance.now(); if (!e.ctrlKey && !e.shiftKey && e.deltaMode === 0 && e.deltaX && e.deltaY) padSeen = true; const pad = padSeen && !e.ctrlKey && e.deltaMode === 0 && (e.deltaX !== 0 || (e.wheelDeltaY && e.wheelDeltaY % 120 !== 0)); if (pad) padUntil = t + 300; return pad || (!e.ctrlKey && t < padUntil); };
 // verschieben folgt den fingern unmittelbar, ohne die feder der kamera. sonst läuft das geflecht nach und schießt übers ziel
 const zoomAt = (mx, my, f) => { const z = clamp(cam.tz * f, .12, 2.6), wx = (mx - vw() / 2) / cam.tz + cam.tx, wy = (my - vh() / 2) / cam.tz + cam.ty; cam.tx = wx - (mx - vw() / 2) / z; cam.ty = wy - (my - vh() / 2) / z; cam.tz = z; };
 cv.addEventListener('wheel', e => { e.preventDefault(); showNames(null); if (fromPad(e)) { cam.x = cam.tx += e.deltaX / cam.z; cam.y = cam.ty += e.deltaY / cam.z; cam.vx = cam.vy = 0; return; }
@@ -1321,6 +1328,6 @@ new ResizeObserver(() => { frameLines(); if (home) { showList(); aim(); showTabs
 
 (async () => {
   await document.fonts.load(`600 14px ${FONT}`).catch(() => {});
-  const s = await api.settings().catch(() => null) || {}; shorts = s.shortcuts || null; prefs = { hidden: !!s.hidden, theme: ['DUNKEL', 'WIE WINDOWS'].includes(s.theme) ? s.theme : 'HELL', lang: ['DEUTSCH', 'ENGLISH', '日本語'].includes(s.lang) ? s.lang : 'WIE WINDOWS', tone: ['SCOPE', 'BEIDES', 'AUS'].includes(s.tone) ? s.tone : 'RAHMEN', dbl: s.dbl === 'ÖFFNEN' ? s.dbl : 'ABSPIELEN', flow: s.flow !== false, hop: s.hop === 'STAPEL' ? s.hop : 'DIREKT', far: ['KLEIN', 'AUS'].includes(s.far) ? s.far : 'GROSS' }; speak(); for (const l of s.lists || []) asLists.add(l); home = newTree(); home.start = performance.now() + 120; path = [home]; tab = addTab(home); tab.front = true; paint(); hud(); requestAnimationFrame(frame);
+  const s = await api.settings().catch(() => null) || {}; shorts = s.shortcuts || null; prefs = { hidden: !!s.hidden, theme: ['DUNKEL', 'WIE WINDOWS'].includes(s.theme) ? s.theme : 'HELL', lang: ['DEUTSCH', 'ENGLISH', '日本語'].includes(s.lang) ? s.lang : 'WIE WINDOWS', tone: ['SCOPE', 'BEIDES', 'AUS'].includes(s.tone) ? s.tone : 'RAHMEN', dbl: s.dbl === 'ÖFFNEN' ? s.dbl : 'ABSPIELEN', flow: s.flow !== false, hop: s.hop === 'STAPEL' ? s.hop : 'DIREKT', wheel: s.wheel === 'ZOOMEN' ? s.wheel : 'AUTOMATISCH', far: ['KLEIN', 'AUS'].includes(s.far) ? s.far : 'GROSS' }; speak(); for (const l of s.lists || []) asLists.add(l); home = newTree(); home.start = performance.now() + 120; path = [home]; tab = addTab(home); tab.front = true; paint(); hud(); requestAnimationFrame(frame);
   await open(home); cam.z = cam.tz * .72; if (layered()) { setTimeout(() => fetchNet().catch(() => {}), 900); setTimeout(beat, 1200); }
 })();

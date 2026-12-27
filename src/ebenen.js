@@ -147,14 +147,18 @@ function sheetOn() { // eine offene liste gehört mit aufs bild
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = .12; g.fillStyle = INK; g.fillRect(x, y, w, h); g.globalAlpha = 1; g.fillRect(x, y, w, 3); g.textBaseline = 'middle'; g.textAlign = 'left';
   for (let i = 0; i < rows; i++) { const it = n.rows[i], b = y + 44 + i * ROW; g.beginPath(); g.arc(x + 25, b, it.dir ? 5 : 2, 0, 7); g.fill(); g.font = `${it.dir ? 700 : 500} 13px ${FONT}`; g.fillText(short(it.name, Math.floor((w - 260) / 7)), x + 38, b); }
 }
-function portrait(o, c, live) { // das bild einer ebene. die sichtbare bleibt, wie sie steht, die andere wird fertig ausgewachsen gezeigt
-  c.width = cv.width; c.height = cv.height; const was = g; g = c.getContext('2d');
+function portrait(o, c, live, q = 1) { // das bild einer ebene. die sichtbare bleibt, wie sie steht, die andere wird fertig ausgewachsen gezeigt
+  c.width = Math.round(cv.width * q); c.height = Math.round(cv.height * q); const was = g, full = dpr; g = c.getContext('2d'); dpr *= q;
   try { beyond(o, () => {
     if (!live) { stretch(); turn(view(0), 0); Object.assign(cam, { x: cam.tx, y: cam.ty, z: cam.tz }); for (const n of [home, ...path.flatMap(p => p.kids)]) { n.dead = false; n.start = -1e9; step(n, 10); } }
     paintTree(c.width, c.height); sheetOn();
-  }); } finally { g = was; }
+  }); } finally { g = was; dpr = full; }
 }
-const berth = deep => { const s = Math.min(.66, 1.05 * vh() / vw()), k = Math.max(.52, s); return [0, vh() * (deep ? .17 : -.2), -60, k]; };
+// plätze von oben nach unten: jede ebene mit ihren tabs darunter. je mehr es sind, desto kleiner und dichter liegen sie
+function berths(rows) { // rows: für jede platte, ob sie zur unteren ebene gehört
+  const H = vh(), subs = rows.length - 2; let s = Math.min(Math.max(.52, Math.min(.66, 1.05 * H / vw())), (.76 - 42 * subs / H) / 1.12), gap = 42; if (s < .42) { s = .42; gap = Math.min(42, (.76 - 1.12 * s) * H / subs); }
+  let y = 0; const l = rows.map((d, i) => (y += !i ? 0 : d !== rows[i - 1] ? .56 * s * H : gap)), mid = l.at(-1) / 2; return l.map(v => Object.assign([0, v - mid - H * .015, -60, s], { gap }));
+}
 const pose = ([x, y, z, s], t = TILT) => `translate3d(${x}px,${y}px,${z}px) rotateX(${t}deg) scale(${s})`;
 function corner([x, y, z, s], a, b) { // wo die ecke einer gekippten platte auf dem schirm liegt
   const r = TILT * Math.PI / 180, X = a * vw() / 2 * s + x, v = b * vh() / 2 * s, f = DEPTH / (DEPTH - (v * Math.sin(r) + z)); return [vw() / 2 + X * f, vh() / 2 + (v * Math.cos(r) + y) * f];
@@ -162,28 +166,34 @@ function corner([x, y, z, s], a, b) { // wo die ecke einer gekippten platte auf 
 function pileUp() {
   if (!layered() || closeAsk || stage || dive && performance.now() - dive.t0 < LONG + 400) return; if (pile) return pile.pick(null); const o = ready(), box = $('#stapel'), W = vw(), H = vh(), here = !!home.net, NS = 'http://www.w3.org/2000/svg'; if (!o) return; showNames(null); hover = null; drag = null; overFar(false);
   const time = d => calm ? 1 : d, me = { at: here, done: false }; pile = me; box.replaceChildren(); box.hidden = false; box.onclick = e => { if (e.target === box) me.pick(null); }; $('#screen').classList.add('stapelt'); anim(box, [{ backgroundColor: 'transparent' }, {}], { duration: 420 });
-  const make = deep => {
-    const b = el('button', 'platte' + (deep === here ? ' hier' : '')), s = document.createElementNS(NS, 'svg'), c = el('canvas'), world = deep === here ? { home, path } : o; b.deep = deep; b.setAttribute('aria-label', T(deep ? 'NETZWERK' : 'LOKAL')); s.setAttribute('viewBox', `0 0 ${W} ${H}`); let grid = '';
+  const make = (deep, t, world, own) => { // own: der tab, in dem man gerade ist. er ist auf beiden ebenen zu sehen, die anderen nur auf ihrer
+    const live = own && deep === here, b = el('button', 'platte' + (live ? ' hier' : '') + (own ? '' : ' unter')), s = document.createElementNS(NS, 'svg'), c = el('canvas'); Object.assign(b, { deep, t, own, live }); b.setAttribute('aria-label', T(deep ? 'NETZWERK' : 'LOKAL') + (own ? '' : ', ' + T('TAB {0}', tabs.indexOf(t) + 1))); s.setAttribute('viewBox', `0 0 ${W} ${H}`); let grid = '';
     for (let x = 80; x < W; x += 80) grid += `M${x} 0V${H}`; for (let y = 80; y < H; y += 80) grid += `M0 ${y}H${W}`; const k = 34;
     s.innerHTML = `<path class="glas" d="M${k} 0H${W - k}L${W} ${k}V${H - k}L${W - k} ${H}H${k}L0 ${H - k}V${k}Z"/><path class="raster" d="${grid}"/><path class="kante" d="M${k} 0H${W - k}L${W} ${k}V${H - k}L${W - k} ${H}H${k}L0 ${H - k}V${k}Z"/><path class="ecke" d="M${k + 120} 8H${k + 4}L8 ${k + 4}V${k + 90}M${W - k - 120} ${H - 8}H${W - k - 4}L${W - 8} ${H - k - 4}V${H - k - 90}"/>`;
-    b.append(s, c); b.paint = () => portrait(world, c, deep === here); b.paint(); b.onclick = () => me.pick(deep); b.onpointerenter = () => me.aim(deep); b.p = berth(deep); return b;
+    b.append(s, c); b.world = world; b.paint = q => portrait(world, c, live, q); if (own) b.paint(); b.onclick = () => me.pick(b); b.onpointerenter = () => me.aim(b); return b;
   };
-  const low = make(true), top = make(false), both = [top, low], posts = document.createElementNS(NS, 'svg'), tags = el('div', 'schilder'); posts.setAttribute('class', 'pfosten');
+  const mine = { home, path }, level = deep => [make(deep, tab, deep === here ? mine : o, true), ...tabs.filter(t => t !== tab && !!t.home.net === deep).map(t => make(deep, t, { home: t.home, path: t.path }, false))];
+  const up = level(false), down = level(true), both = [...up, ...down], first = both.find(b => b.live), other = both.find(b => b.own && !b.live); berths(both.map(b => b.deep)).forEach((p, i) => (both[i].p = p));
+  const top = up.at(-1), low = down[0], posts = document.createElementNS(NS, 'svg'), tags = el('div', 'schilder'); posts.setAttribute('class', 'pfosten');
   for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const p = corner(top.p, a * .97, b), q = corner(low.p, a * .97, b), l = document.createElementNS(NS, 'path'); l.setAttribute('d', `M${p}L${q}`); l.setAttribute('pathLength', 1); posts.append(l); }
-  const label = b => { const deep = b.deep, world = deep === here ? { home, path } : o, at = corner(b.p, -1, .1), t = el('button', 'schild' + (deep === here ? ' hier' : '')), w = world.path.length > 1 ? world.path.slice(1).map(n => say(n).toUpperCase()).join(' / ') : T('{0} ÄSTE', world.home.kids.length); t.append(el('small', '', `${T('EBENE')} 0${deep ? 2 : 1}`), el('b', '', T(deep ? 'NETZWERK' : 'LOKAL')), el('i', '', short(w, 34)));
-    if (deep === here) t.append(el('u', '', T('HIER'))); t.tabIndex = -1; t.style.right = W - at[0] + 26 + 'px'; t.style.top = at[1] - 34 + 'px'; if (at[0] < 190) { t.style.right = 'auto'; t.style.left = '22px'; t.style.top = corner(b.p, -1, -1)[1] - 6 + 'px'; } t.onclick = () => me.pick(deep); t.onpointerenter = () => me.aim(deep); b.tag = t; return t; };
-  tags.append(label(top), label(low)); box.append(low, posts, top, tags); const ease = 'cubic-bezier(.2,.9,.25,1)';
-  for (const b of both) { const mine = b.deep === here, y = b.deep ? H * .9 : -H * .9, from = mine ? { transform: pose([0, 0, 0, 1], 0) } : { transform: pose([0, y, -200, .8], TILT + 14), opacity: 0 }; b.style.transform = pose(b.p); b.animate([from, { transform: pose(b.p), opacity: 1 }], { duration: time(620), easing: ease }); if (mine) b.firstChild.animate([{ opacity: 0 }, { opacity: 1 }], { duration: time(420) }); }
+  const label = b => { const { deep, world } = b, at = corner(b.p, -1, b.own ? -.1 : .86), t = el('button', 'schild' + (b.own ? '' : ' klein')), w = world.path.length > 1 ? world.path.slice(1).map(n => say(n).toUpperCase()).join(' / ') : T('{0} ÄSTE', world.home.kids.length);
+    if (!b.own) { t.append(el('small', '', T('TAB {0}', tabs.indexOf(b.t) + 1)), el('b', '', short(world.path.length > 1 ? say(world.path.at(-1)).toUpperCase() : deep ? T('NETZWERK') : 'HOME', 20))); if (b.p.gap < 17) t.classList.add('eng'); }
+    else t.append(el('small', '', `${T('EBENE')} 0${deep ? 2 : 1}`), el('b', '', T(deep ? 'NETZWERK' : 'LOKAL')), el('i', '', short(w, 34)));
+    if (b.live) t.append(el('u', '', T('HIER'))); t.tabIndex = -1; t.style.right = W - at[0] + 26 + 'px'; t.style.top = at[1] - (b.own ? 34 : 9) + 'px'; if (b.own && at[0] < 190) { t.style.right = 'auto'; t.style.left = '22px'; t.style.top = corner(b.p, -1, -1)[1] - 6 + 'px'; } t.onclick = () => me.pick(b); t.onpointerenter = () => me.aim(b); b.tag = t; return t; };
+  tags.append(...both.map(label)); box.classList.toggle('mehr', both.length > 2); box.append(...down.slice().reverse(), posts, ...up.slice().reverse(), tags); const ease = 'cubic-bezier(.2,.9,.25,1)';
+  for (const b of both) { const mine = b.live, y = b.deep ? H * .9 : -H * .9, from = b.deep === here && !mine ? { transform: pose([0, first.p[1], -60, b.p[3]]), opacity: 0 } : mine ? { transform: pose([0, 0, 0, 1], 0) } : { transform: pose([0, y, -200, .8], TILT + 14), opacity: 0 }; b.style.transform = pose(b.p); b.animate([from, { transform: pose(b.p), opacity: 1 }], { duration: time(b.own ? 620 : 420), delay: time(b.own ? 0 : 260), fill: 'backwards', easing: ease }); if (mine) b.firstChild.animate([{ opacity: 0 }, { opacity: 1 }], { duration: time(420) }); }
   tags.animate([{ opacity: 0, transform: 'translateX(-14px)' }, { opacity: 1, transform: 'none' }], { duration: time(320), delay: time(300), fill: 'backwards', easing: ease }); for (const l of posts.children) l.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: time(420), delay: time(420), fill: 'backwards', easing: 'ease-out' });
-  me.aim = d => { if (me.done) return; me.at = d; for (const b of both) { b.classList.toggle('ziel', b.deep === d); b.tag.classList.toggle('ziel', b.deep === d); } }; me.aim(here); both.find(b => b.deep === here).focus({ preventScroll: true });
+  let turnOf = 0; const rest = both.filter(b => !b.own), next = () => { if (pile !== me || me.done || !rest[turnOf]) return; rest[turnOf++].paint(.6); setTimeout(next, 30); }; setTimeout(next, time(120)); // die bilder der übrigen tabs entstehen nacheinander, damit das kippen flüssig bleibt
+  me.aim = d => { if (me.done) return; me.at = d; const i = both.indexOf(d); both.forEach((b, j) => { b.classList.toggle('ziel', b === d); b.tag.classList.toggle('ziel', b === d); b.classList.toggle('luft', j < i && b.deep === d.deep); }); }; me.aim(first); first.focus({ preventScroll: true }); // was über der gewählten platte liegt, wird durchsichtig
+  me.step = n => me.aim(both[clamp(both.indexOf(me.at) + n, 0, both.length - 1)]); me.other = () => me.pick(other);
   me.close = () => { if (pile !== me) return; pile = null; $('#screen').classList.remove('stapelt'); box.hidden = true; box.replaceChildren(); cv.focus({ preventScroll: true }); };
   me.pick = async d => { // die gewählte platte richtet sich auf und kommt nach vorn, die andere sinkt weg
-    if (me.done) return; me.aim(d ??= here); me.done = true; tags.style.opacity = posts.style.opacity = 0; anim(box, [{}, { backgroundColor: 'transparent' }], { duration: 460, fill: 'forwards' }); const f = both.find(b => b.deep === d), r = both.find(b => b !== f), t = time(480);
-    f.style.zIndex = 2; r.animate([{ transform: pose(r.p), opacity: 1 }, { transform: pose([0, r.deep ? vh() * .75 : -vh() * .8, r.deep ? -500 : 200, .6], TILT + 8), opacity: 0 }], { duration: t, easing: 'cubic-bezier(.5,0,.8,.5)', fill: 'forwards' }); f.firstChild.animate([{ opacity: 1 }, { opacity: 0 }], { duration: t, easing: 'ease-in', fill: 'forwards' });
+    if (me.done) return; me.aim(d ??= first); if (!d.own) d.paint(); me.done = true; tags.style.opacity = posts.style.opacity = 0; anim(box, [{}, { backgroundColor: 'transparent' }], { duration: 460, fill: 'forwards' }); const f = d, at = both.indexOf(d), t = time(480);
+    f.style.zIndex = 2; both.forEach((r, i) => { if (r === f) return; const down = i > at; r.animate([{ transform: pose(r.p) }, { transform: pose([0, down ? vh() * .75 : -vh() * .8, down ? -500 : 200, .6], TILT + 8), opacity: 0 }], { duration: t, easing: 'cubic-bezier(.5,0,.8,.5)', fill: 'forwards' }); }); f.firstChild.animate([{ opacity: 1 }, { opacity: 0 }], { duration: t, easing: 'ease-in', fill: 'forwards' });
     await f.animate([{ transform: pose(f.p) }, { transform: pose([0, 0, 0, 1], 0) }], { duration: t, easing: 'cubic-bezier(.45,0,.15,1)', fill: 'forwards' }).finished.catch(() => {}); if (pile !== me) return;
-    if (d === here) return me.close(); const end = cross(o); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); me.close(); await end;
+    if (d === first) return me.close(); const end = d.own ? cross(o) : goTab(d.t, true); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); me.close(); await end;
   };
-  fetchNet().then(() => { if (pile !== me || me.done || here) return; const n = o.home.kids.length; ready(); if (o.home.kids.length !== n) { low.paint(); if (o.path.length < 2) low.tag.querySelector('i').textContent = T('{0} ÄSTE', o.home.kids.length); } }).catch(x => note(x.message));
+  fetchNet().then(() => { if (pile !== me || me.done || here) return; const n = o.home.kids.length; ready(); if (o.home.kids.length !== n) { other.paint(); if (o.path.length < 2) other.tag.querySelector('i').textContent = T('{0} ÄSTE', o.home.kids.length); } }).catch(x => note(x.message));
 }
 async function cross(o) { // ohne flug: die platte hat die andere ebene schon an ihren platz gebracht
   leave(); dying.clear(); tab.other = { home, path, cam: { ...cam } }; home = tab.home = o.home; path = tab.path = o.path; room = 0; dive = null; far.born = performance.now() + 200; feed('LAYER', home.net ? '01 > 02' : '02 > 01'); Object.assign(cam, { vx: 0, vy: 0, vz: 0 });
@@ -191,7 +201,7 @@ async function cross(o) { // ohne flug: die platte hat die andere ebene schon an
   stretch(); aim(); Object.assign(cam, { x: cam.tx, y: cam.ty, z: cam.tz }); hud(); return refresh();
 }
 function pileKey(e) { // pfeile wählen, enter bestätigt, esc bleibt. noch einmal strg+e springt gleich zur anderen
-  const k = e.key; if (['Control', 'Shift', 'Alt', 'Meta'].includes(k)) return; e.preventDefault(); if (k === 'Escape' || k === 'Backspace') return pile.pick(null); if (k === 'ArrowUp' || k === 'ArrowDown') return pile.aim(k === 'ArrowDown'); if (k === 'Enter' || k === ' ') return pile.pick(pile.at); if (e.ctrlKey && k.toLowerCase() === 'e') return pile.pick(!home.net);
+  const k = e.key; if (['Control', 'Shift', 'Alt', 'Meta'].includes(k)) return; e.preventDefault(); if (k === 'Escape' || k === 'Backspace') return pile.pick(null); if (k === 'ArrowUp' || k === 'ArrowDown') return pile.step(k === 'ArrowDown' ? 1 : -1); if (k === 'Enter' || k === ' ') return pile.pick(pile.at); if (e.ctrlKey && k.toLowerCase() === 'e') return pile.other();
 }
 addEventListener('resize', () => pile?.close());
 
