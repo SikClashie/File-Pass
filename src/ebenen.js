@@ -16,23 +16,42 @@ const ms = v => num(v, v < 10 ? 1 : 0) + ' MS';
 const driveSpec = x => ({ type: 'drive', key: x.path, label: x.letter, item: { name: x.letter, path: x.path, dir: true }, used: x.total ? 1 - x.free / x.total : 0, free: x.free, total: x.total, vol: x.label, net: !!x.net, off: !!x.off });
 const shareSpec = s => ({ type: 'dir', key: 'frei' + s.path, label: s.name, item: { name: s.name, path: s.path, dir: true } });
 const hostSpec = h => ({ type: 'host', key: '//' + h.name, label: h.name, item: { name: h.name, path: (WIN ? '\\\\' : '//') + h.name, dir: true }, shares: h.shares, ms: h.ms });
+const netSpecs = d => [...d.drives.map(driveSpec), ...d.hosts.map(hostSpec)];
+function plant(h, specs) { // äste setzen. auch was schon am baum hing, bekommt neue werte
+  setKids(h, specs, h.kids.length > 0); for (const s of specs) { const k = h.kids.find(k => k.key === s.key); if (k) { const { type, key, label, item, ...rest } = s; dress(Object.assign(k, rest)); } }
+}
 async function loadNet(h) {
   const fill = d => {
-    if (cur() !== h) return; const specs = [...d.drives.map(driveSpec), ...d.hosts.map(hostSpec)]; netz.sig = JSON.stringify(specs); setKids(h, specs, h.kids.length > 0);
-    for (const s of specs) { const k = h.kids.find(k => k.key === s.key); if (k) { const { type, key, label, item, ...rest } = s; dress(Object.assign(k, rest)); } } // auch was schon am ast hing, bekommt neue werte
+    if (cur() !== h) return; const specs = netSpecs(d); netz.sig = JSON.stringify(specs); plant(h, specs);
     if (!specs.length) note('Kein Netzlaufwerk und kein Rechner gefunden.');
   };
-  if (netz.data) { fill(netz.data); fetchNet().then(d => { if (cur() === h && JSON.stringify([...d.drives.map(driveSpec), ...d.hosts.map(hostSpec)]) !== netz.sig) { fill(d); stretch(); aim(); hud(); } }).catch(() => {}); return; }
+  if (netz.data) { fill(netz.data); fetchNet().then(d => { if (cur() === h && JSON.stringify(netSpecs(d)) !== netz.sig) { fill(d); stretch(); aim(); hud(); } }).catch(() => {}); return; }
   h.wait = true; try { fill(await fetchNet()); } finally { h.wait = false; }
 }
 
 // ---------- eintauchen ----------
 let dive = null;
+// kurz so tun, als stünde man auf der anderen ebene: rechnen und zeichnen laufen dann mit deren ästen
+function beyond(o, fn) {
+  const was = [home, path, sel, hover, held, room, sheetOf, leaving], c = { ...cam }, d = [...dying]; ({ home, path } = o); sel = hover = held = sheetOf = leaving = null;
+  try { return fn(); } finally { [home, path, sel, hover, held, room, sheetOf, leaving] = was; Object.assign(cam, c); dying.clear(); d.forEach(n => dying.add(n)); }
+}
+function ready() { // die andere ebene steht bereit, auch wenn in diesem tab noch niemand dort war
+  if (!tab) return null; const o = tab.other ||= (h => ({ home: h, path: [h] }))(newTree(!home.net)); if (o.path.length > 1) return o;
+  const fill = (specs, sig) => { if (o.sig === sig) return; o.sig = sig; o.view = null; beyond(o, () => { plant(o.home, specs); stretch(); }); far.born = now; };
+  if (o.home.net) { if (netz.data) { const s = netSpecs(netz.data); fill(s, JSON.stringify(s)); } }
+  else if (!o.home.kids.length && !o.load) o.load = api.home().then(d => { if (tab?.other === o && !o.home.kids.length) fill(homeSpecs(d), 'home'); }).catch(() => {});
+  return o;
+}
+const hopTo = () => prefs.hop === 'STAPEL' ? pileUp() : plunge();
 const LONG = 860, ease = v => v * v * (3 - 2 * v);
+function leave() { // was auf der alten ebene offen war, wird zugeklappt und ihr stand gemerkt
+  cur().keep = null; token++; showNames(null); closeFind(true); marked.clear(); look(null); hover = null; drag = null;
+}
 async function plunge() { // zur anderen ebene. jeder tab merkt sich, wo er auf beiden stand
-  if (!layered() || closeAsk || stage || dive && performance.now() - dive.t0 < LONG + 400) return; cur().keep = null; token++; showNames(null); closeFind(true); marked.clear(); look(null); hover = null; drag = null;
+  if (!layered() || closeAsk || stage || pile || dive && performance.now() - dive.t0 < LONG + 400) return; leave();
   const shot = calm ? null : snapshot(), o = tab.other || {}; dying.clear(); tab.other = { home, path, cam: { ...cam } };
-  home = tab.home = o.home || newTree(!home.net); path = tab.path = o.path || [home]; room = 0; if (o.cam) Object.assign(cam, o.cam);
+  home = tab.home = o.home || newTree(!home.net); path = tab.path = o.path || [home]; room = 0; if (o.cam) Object.assign(cam, o.cam); far.born = performance.now() + 400;
   dive = calm ? null : { t0: performance.now(), deep: !!home.net, shot }; regrow(); feed('LAYER', home.net ? '01 > 02' : '02 > 01');
   Object.assign(cam, { vx: 0, vy: 0, vz: 0 }); let end;
   if (home.kids.length) { stretch(); aim(); cam.x = cam.tx; cam.y = cam.ty; hud(); end = refresh(); } else { Object.assign(cam, { x: 0, y: 0, tx: 0, ty: 0, tz: .9 }); end = open(home); }
@@ -59,7 +78,7 @@ function flyby(front) { // das alte geflecht zieht beim eintauchen am auge vorbe
 }
 
 // ---------- die andere ebene im hintergrund ----------
-const far = { x: 0, y: 0, hot: 0, over: false, spot: -1, at: 0, cover: 1 };
+const far = { x: 0, y: 0, hot: 0, over: false, spot: -1, at: 0, cover: 1, born: 0, big: [], seat: -1 };
 const SPOTS = [[.86, .7], [.86, .42], [.14, .4], [.7, .8], [.3, .8]], REACH = 88;
 // rechtecke der offenen knoten auf dem schirm, damit im hintergrund nichts unter namen stört
 function boxesOn(c) { const n = cur(), out = []; for (const k of [n, ...n.kids]) { const b = k === n ? [-40, -40, 60 + n.tw * 1.4, 40] : boxOf(k), x = k === n ? n.ax || 0 : (n.ax || 0) + k.tx, y = k === n ? n.ay || 0 : (n.ay || 0) + k.ty; out.push([(x + b[0] - c.x) * c.z + vw() / 2, (y + b[1] - c.y) * c.z + vh() / 2, (x + b[2] - c.x) * c.z + vw() / 2, (y + b[3] - c.y) * c.z + vh() / 2]); } return out; }
@@ -67,10 +86,42 @@ function seat() { // der platz mit den wenigsten knoten darauf. gewechselt wird 
   const all = boxesOn({ x: cam.tx, y: cam.ty, z: cam.tz }), D = !!deck, load = SPOTS.map(([a, b], i) => { const x = a * vw(), y = b * vh(), q = [x - REACH, y - REACH, x + REACH, y + REACH]; return all.filter(r => hits(r, q, 0)).length + i * .2 + (D && i === 0 ? 9 : 0) + (sheetOf ? (i === 2 ? 3 : 0) : 0); });
   const best = load.indexOf(Math.min(...load)); if (far.spot < 0 || load[best] < load[far.spot] - .5) far.spot = best; far.cover = load[far.spot] >= 1 ? .4 : 1;
 }
+// groß: die echten äste der anderen ebene, so zart gezeichnet wie die erfundenen geflechte ringsum
+const SEATS = [[.24, .17], [-.24, .17], [.24, -.17], [-.24, -.17], [0, .24], [0, -.24]];
+function bigTree() {
+  const o = tab?.other; if (!o || !far.big.length) return; const v = far.v, z = v.z * .8, [a, b] = SEATS[far.seat], X = vw() * (.5 + a) - v.x * z - clamp((cam.x - (cur().ax || 0)) * .14, -90, 90), Y = vh() * (.5 + b) - v.y * z - clamp((cam.y - (cur().ay || 0)) * .14, -70, 70);
+  if (far.fresh) { far.bx = X; far.by = Y; far.fresh = false; } far.bx += (X - far.bx) * .04; far.by += (Y - far.by) * .04; far.x = far.bx; far.y = far.by; far.hot += ((far.over ? 1 : 0) - far.hot) * .16;
+  const deep = o.home.net, hot = far.hot, A = (dive ? clamp(ride() * 2 - 1, 0, 1) : 1) * (1 - pileK); if (A < .01) return; const age = calm ? 99 : (now - far.born) / 1000, dark = DEEP > 1, col = hot > .4 ? '#1cb4c2' : `rgb(${GHOST})`, thin = (dark ? .3 : .24) + .4 * hot, thick = (dark ? .42 : .36) + .5 * hot;
+  const cx = vw() / 2, cy = vh() / 2, at = n => [far.x + n.x * z, far.y + n.y * z]; g.save(); g.lineWidth = hot > .4 ? 1.1 : .8; g.strokeStyle = g.fillStyle = col; g.textBaseline = 'middle'; g.textAlign = 'center';
+  far.big.forEach((n, i) => {
+    const f = clamp(age * 1.5 - i * .05 - n.d * .4, 0, 1), k = f * (2 - f); if (!k) return; const [x, y] = at(n), p = n.p, c = n.c = (n.c ?? n.t) + (n.t - (n.c ?? n.t)) * .07;
+    if (p) { const [px, py] = at(p), ex = px + (x - px) * k, ey = py + (y - py) * k, m = Math.hypot(x - px, y - py) || 1, r0 = (p.r + 4) / m, r1 = (n.r + 2) / m; g.globalAlpha = A * thin; g.beginPath();
+      if (deep && !n.long) { const dx = x - px, dy = y - py, e = Math.sign(dx) * Math.max(0, Math.abs(dx) - Math.abs(dy)); if (Math.abs(e) > 16) { g.moveTo(px + Math.sign(dx) * (p.r + 4), py); g.lineTo(px + e * k, py); const q = 1 - (n.r + 2) / (Math.hypot(dx - e, dy) || 1); if (k > .5) g.lineTo(px + e + (dx - e) * q * (k * 2 - 1), py + dy * q * (k * 2 - 1)); } else { g.moveTo(px + dx * r0, py + dy * r0); g.lineTo(ex - dx * r1, ey - dy * r1); } }
+      else { g.moveTo(px + (x - px) * r0, py + (y - py) * r0); g.lineTo(ex - (x - px) * r1 * k, ey - (y - py) * r1 * k); } g.stroke(); }
+    const w = clamp(k * 3 - 2, 0, 1); if (!w) return; g.globalAlpha = A * thick * w * c * (n.off ? .5 : 1); g.beginPath();
+    if (n.kind === 'host') { hexa(x, y, n.r); g.stroke(); g.beginPath(); g.arc(x, y, 2.6, 0, 7); g.fill(); } else if (n.kind === 'drive') { g.arc(x, y, n.r, 0, 7); g.stroke(); if (n.used) { g.lineWidth = 2.4; g.beginPath(); g.arc(x, y, n.r - 3.5, -Math.PI / 2, -Math.PI / 2 + n.used * Math.PI * 2 * w); g.stroke(); g.lineWidth = hot > .4 ? 1.1 : .8; } }
+    else if (n.kind === 'hub') { g.arc(x, y, n.r, 0, 7); g.moveTo(x + n.r - 5, y); g.arc(x, y, n.r - 5, 0, 7); g.stroke(); g.beginPath(); g.arc(x, y, n.r * .34, 0, 7); g.fill(); } else { g.arc(x, y, 2.6, 0, 7); g.fill(); }
+    if (n.kind === 'drive') { g.font = `italic 700 ${Math.round(n.r * .9)}px ${FONT}`; g.fillText(n.text, x - .5, y + 1); } else if (n.kind !== 'hub') { g.font = `600 11px ${FONT}`; g.textAlign = n.flip ? 'right' : 'left'; g.fillText(n.text, x + (n.flip ? -1 : 1) * (n.r + 7), y + .5); g.textAlign = 'center'; }
+  });
+  const [hx, hy] = at(far.big[0]); g.globalAlpha = A * Math.min(1, thick * 1.5) * clamp(age * 1.5, 0, 1); g.font = `700 12px ${FONT}`; g.fillText((deep ? '02  ' : '01  ') + T(deep ? 'NETZWERK' : 'LOKAL'), hx, hy + 34);
+  if (hot > .05) { g.globalAlpha = A * hot * .5; g.drawImage(GLOW, hx - 80, hy - 80, 160, 160); }
+  if (!calm && age > 2) { const l = far.big.filter(n => n.p && !n.off), f = now / 1500, n = l[Math.floor(f) % (l.length || 1)]; if (n) { const [x, y] = at(n), [px, py] = at(n.p), u = f % 1, e = deep ? 1 - u : u; g.globalAlpha = A * .6 * Math.sin(Math.PI * u); if (deep) { const dx = x - px, dy = y - py, q = Math.sign(dx) * Math.max(0, Math.abs(dx) - Math.abs(dy)), s = Math.abs(q) / (Math.abs(q) + Math.hypot(dx - q, dy) || 1); e < s ? spark(px + q * e / s, py, 1.6) : spark(px + q + (dx - q) * (e - s) / (1 - s || 1), py + dy * (e - s) / (1 - s || 1), 1.6); } else spark(px + (x - px) * e, py + (y - py) * e, 1.6); } }
+  if (deep && !netz.data) { g.globalAlpha = A * thick; g.strokeStyle = col; g.beginPath(); g.arc(hx, hy, 24, now / 300, now / 300 + 1.7); g.stroke(); }
+  far.x = hx; far.y = hy; g.restore(); g.globalAlpha = 1;
+}
+function seatBig() { // knoten einsammeln und den versatz suchen, bei dem sich die beiden bäume am wenigsten stören
+  const o = ready(); if (!o) return; const v = o.view ||= beyond(o, () => { stretch(); return view(0); }), z = v.z * .8, list = [], mk = (n, p, d) => { const kind = d === 0 ? 'hub' : n.type === 'drive' || n.type === 'host' ? n.type : 'dir', q = { key: n.key, x: n.open && d ? n.ax || 0 : (p ? p.x : 0) + n.tx, y: n.open && d ? n.ay || 0 : (p ? p.y : 0) + n.ty, p, d, kind, r: kind === 'hub' ? 15 : kind === 'drive' ? 17 : kind === 'host' ? 9 : 4, text: n.type === 'drive' ? n.label[0] : short(n.type === 'file' ? n.label : say(n).toUpperCase(), 22), flip: n.flip, off: n.off || (n.type === 'host' && n.ms == null), used: n.used, long: d > 1 }; list.push(q); return q; };
+  let p = mk(o.home, null, 0); o.path.forEach((n, d) => { let next = null; for (const k of n.kids.slice(0, 60)) { const q = mk(k, p, d + 1); if (k === o.path[d + 1]) next = q; } if (next) p = next; });
+  const old = new Map(far.big.map(n => [n.key, n.c])); const all = boxesOn({ x: cam.tx, y: cam.ty, z: cam.tz }), box = (n, [a, b]) => { const x = vw() * (.5 + a) + (n.x - v.x) * z, y = vh() * (.5 + b) + (n.y - v.y) * z, w = n.kind === 'drive' ? n.r : n.kind === 'hub' ? 46 : 14 + n.text.length * 7; return n.flip ? [x - w, y - n.r - 4, x + n.r, y + n.r + 4] : [x - (n.kind === 'hub' ? 46 : n.r), y - n.r - 4, x + w, y + n.r + (n.kind === 'hub' ? 28 : 4)]; };
+  const load = SEATS.map((s, i) => list.reduce((c, n) => { const b = box(n, s), t = b[0] < 10 || b[2] > vw() - 10 || b[1] < 70 || b[3] > vh() - 50; return c + (all.some(q => hits(q, b, 0)) ? (n.kind === 'hub' ? 9 : 1) : 0) + (t ? (n.kind === 'hub' ? 12 : .6) : 0); }, 0) + i * .1);
+  const best = load.indexOf(Math.min(...load)); if (far.seat < 0 || far.of !== o || load[best] < load[far.seat] * .75 - 1) far.seat = best; far.fresh ||= far.of !== o; far.of = o; far.v = v;
+  for (const n of list) { n.t = all.some(q => hits(q, box(n, SEATS[far.seat]), 2)) ? .22 : 1; n.c = old.get(n.key); } far.big = list;
+}
 function farTree() {
-  if (!layered() || !home) return; if (far.spot < 0 || now - far.at > 350) { far.at = now; const first = far.spot < 0; seat(); if (first) { far.x = SPOTS[far.spot][0] * vw(); far.y = SPOTS[far.spot][1] * vh(); } }
+  if (!layered() || !home || prefs.far === 'AUS') return;
+  if (prefs.far !== 'KLEIN') { if (now - far.at > 350) { far.at = now; seatBig(); } return bigTree(); } if (far.spot < 0 || now - far.at > 350) { far.at = now; const first = far.spot < 0 || far.of; far.of = null; seat(); if (first) { far.x = SPOTS[far.spot][0] * vw(); far.y = SPOTS[far.spot][1] * vh(); } }
   const [a, b] = SPOTS[far.spot], X = a * vw() - clamp((cam.x - (cur().ax || 0)) * .05, -30, 30), Y = b * vh() - clamp((cam.y - (cur().ay || 0)) * .05, -24, 24); far.x += (X - far.x) * .05; far.y += (Y - far.y) * .05; far.hot += ((far.over ? 1 : 0) - far.hot) * .16; far.vis = (far.vis ?? 0) + ((far.over ? 1 : far.cover) - (far.vis ?? 0)) * .08;
-  const deep = !home.net, list = deep ? (netz.data ? [...netz.data.drives.map(d => [d.letter[0], 0, d.off]), ...netz.data.hosts.map(h => [h.name.toUpperCase(), 1, h.ms == null])] : []) : netz.home.map(d => [d.letter[0], 0]), n = Math.min(12, list.length), { x, y, hot } = far, k = dive ? clamp(ride() * 2 - 1, 0, 1) : 1, A = far.vis * k * (.46 + .54 * hot);
+  const deep = !home.net, list = deep ? (netz.data ? [...netz.data.drives.map(d => [d.letter[0], 0, d.off]), ...netz.data.hosts.map(h => [h.name.toUpperCase(), 1, h.ms == null])] : []) : netz.home.map(d => [d.letter[0], 0]), n = Math.min(12, list.length), { x, y, hot } = far, k = (dive ? clamp(ride() * 2 - 1, 0, 1) : 1) * (1 - pileK), A = far.vis * k * (.46 + .54 * hot);
   if (A < .01) return; const line = hot > .4 ? '#1cb4c2' : MAIN, s = .94 + .1 * hot; g.save(); g.translate(x, y); g.scale(s, s); g.lineWidth = 1; g.strokeStyle = line; g.fillStyle = line; g.globalAlpha = A; g.textBaseline = 'middle'; g.textAlign = 'center';
   if (hot > .05) { g.globalAlpha = A * hot * .5; g.drawImage(GLOW, -70, -70, 140, 140); g.globalAlpha = A; }
   const ends = []; g.beginPath();
@@ -81,12 +132,68 @@ function farTree() {
   if (n && !calm) { const f = now / 1100, i = Math.floor(f) % n, v = f % 1; g.globalAlpha = A; spark(ends[i][0] * (.25 + .6 * (deep ? v : 1 - v)), ends[i][1] * (.25 + .6 * (deep ? v : 1 - v)), 1.5); }
   g.globalAlpha = A; g.fillStyle = line; g.font = `700 11px ${FONT}`; g.fillText((deep ? '02  ' : '01  ') + T(deep ? 'NETZWERK' : 'LOKAL'), 0, 84); g.restore(); g.globalAlpha = 1;
 }
-const atFar = (mx, my) => layered() && far.spot >= 0 && !dive && Math.hypot(mx - far.x, my - far.y) < REACH;
+const atFar = (mx, my) => layered() && !dive && !pile && prefs.far !== 'AUS' && (prefs.far === 'KLEIN' ? far.spot >= 0 : far.big.length > 0) && Math.hypot(mx - far.x, my - far.y) < (prefs.far === 'KLEIN' ? REACH : 46);
 function overFar(on) { if (far.over === on) return; far.over = on; cv.title = on ? T('Ebene wechseln (Strg+E)') : ''; }
 function hexa(x, y, r) { g.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } g.closePath(); }
 function showLayer() { // schalter unter den anzeigen
   const b = $('#ebene'); b.hidden = !layered(); if (b.hidden) return; const d = !!home.net, name = T(d ? 'NETZWERK' : 'LOKAL'); b.classList.toggle('tief', d); b.querySelector('small').textContent = `${T('EBENE')} 0${d ? 2 : 1}`; const t = b.querySelector('b'); if (b.name === name) return; const first = !b.name; b.name = name; if (calm || first) t.textContent = name; else decode(t, name, () => { t.textContent = b.name; });
 }
+
+// ---------- ebenenstapel ----------
+// wie die app-übersicht am handy, nur senkrecht: beide ebenen kippen als glasplatten in den raum, oben LOKAL, darunter NETZWERK
+let pile = null, pileK = 0; const TILT = 54, DEPTH = 1700;
+function sheetOn() { // eine offene liste gehört mit aufs bild
+  const n = cur(); if (!isList(n) || !n.rows) return; const [sx, sy] = [((n.ax || 0) - cam.x) * cam.z + vw() / 2, ((n.ay || 0) - cam.y) * cam.z + vh() / 2], w = listW(n), rows = Math.min(n.rows.length, Math.floor((vh() - 204) / ROW)), h = rows * ROW + 64, x = sheetX(n, sx, cam.z, w), y = clamp(sy - h / 2, 62, Math.max(62, vh() - 58 - h));
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = .12; g.fillStyle = INK; g.fillRect(x, y, w, h); g.globalAlpha = 1; g.fillRect(x, y, w, 3); g.textBaseline = 'middle'; g.textAlign = 'left';
+  for (let i = 0; i < rows; i++) { const it = n.rows[i], b = y + 44 + i * ROW; g.beginPath(); g.arc(x + 25, b, it.dir ? 5 : 2, 0, 7); g.fill(); g.font = `${it.dir ? 700 : 500} 13px ${FONT}`; g.fillText(short(it.name, Math.floor((w - 260) / 7)), x + 38, b); }
+}
+function portrait(o, c, live) { // das bild einer ebene. die sichtbare bleibt, wie sie steht, die andere wird fertig ausgewachsen gezeigt
+  c.width = cv.width; c.height = cv.height; const was = g; g = c.getContext('2d');
+  try { beyond(o, () => {
+    if (!live) { stretch(); turn(view(0), 0); Object.assign(cam, { x: cam.tx, y: cam.ty, z: cam.tz }); for (const n of [home, ...path.flatMap(p => p.kids)]) { n.dead = false; n.start = -1e9; step(n, 10); } }
+    paintTree(c.width, c.height); sheetOn();
+  }); } finally { g = was; }
+}
+const berth = deep => { const s = Math.min(.66, 1.05 * vh() / vw()), k = Math.max(.52, s); return [0, vh() * (deep ? .17 : -.2), -60, k]; };
+const pose = ([x, y, z, s], t = TILT) => `translate3d(${x}px,${y}px,${z}px) rotateX(${t}deg) scale(${s})`;
+function corner([x, y, z, s], a, b) { // wo die ecke einer gekippten platte auf dem schirm liegt
+  const r = TILT * Math.PI / 180, X = a * vw() / 2 * s + x, v = b * vh() / 2 * s, f = DEPTH / (DEPTH - (v * Math.sin(r) + z)); return [vw() / 2 + X * f, vh() / 2 + (v * Math.cos(r) + y) * f];
+}
+function pileUp() {
+  if (!layered() || closeAsk || stage || dive && performance.now() - dive.t0 < LONG + 400) return; if (pile) return pile.pick(null); const o = ready(), box = $('#stapel'), W = vw(), H = vh(), here = !!home.net, NS = 'http://www.w3.org/2000/svg'; if (!o) return; showNames(null); hover = null; drag = null; overFar(false);
+  const time = d => calm ? 1 : d, me = { at: here, done: false }; pile = me; box.replaceChildren(); box.hidden = false; box.onclick = e => { if (e.target === box) me.pick(null); }; $('#screen').classList.add('stapelt'); anim(box, [{ backgroundColor: 'transparent' }, {}], { duration: 420 });
+  const make = deep => {
+    const b = el('button', 'platte' + (deep === here ? ' hier' : '')), s = document.createElementNS(NS, 'svg'), c = el('canvas'), world = deep === here ? { home, path } : o; b.deep = deep; b.setAttribute('aria-label', T(deep ? 'NETZWERK' : 'LOKAL')); s.setAttribute('viewBox', `0 0 ${W} ${H}`); let grid = '';
+    for (let x = 80; x < W; x += 80) grid += `M${x} 0V${H}`; for (let y = 80; y < H; y += 80) grid += `M0 ${y}H${W}`; const k = 34;
+    s.innerHTML = `<path class="glas" d="M${k} 0H${W - k}L${W} ${k}V${H - k}L${W - k} ${H}H${k}L0 ${H - k}V${k}Z"/><path class="raster" d="${grid}"/><path class="kante" d="M${k} 0H${W - k}L${W} ${k}V${H - k}L${W - k} ${H}H${k}L0 ${H - k}V${k}Z"/><path class="ecke" d="M${k + 120} 8H${k + 4}L8 ${k + 4}V${k + 90}M${W - k - 120} ${H - 8}H${W - k - 4}L${W - 8} ${H - k - 4}V${H - k - 90}"/>`;
+    b.append(s, c); b.paint = () => portrait(world, c, deep === here); b.paint(); b.onclick = () => me.pick(deep); b.onpointerenter = () => me.aim(deep); b.p = berth(deep); return b;
+  };
+  const low = make(true), top = make(false), both = [top, low], posts = document.createElementNS(NS, 'svg'), tags = el('div', 'schilder'); posts.setAttribute('class', 'pfosten');
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const p = corner(top.p, a * .97, b), q = corner(low.p, a * .97, b), l = document.createElementNS(NS, 'path'); l.setAttribute('d', `M${p}L${q}`); l.setAttribute('pathLength', 1); posts.append(l); }
+  const label = b => { const deep = b.deep, world = deep === here ? { home, path } : o, at = corner(b.p, -1, .1), t = el('button', 'schild' + (deep === here ? ' hier' : '')), w = world.path.length > 1 ? world.path.slice(1).map(n => say(n).toUpperCase()).join(' / ') : T('{0} ÄSTE', world.home.kids.length); t.append(el('small', '', `${T('EBENE')} 0${deep ? 2 : 1}`), el('b', '', T(deep ? 'NETZWERK' : 'LOKAL')), el('i', '', short(w, 34)));
+    if (deep === here) t.append(el('u', '', T('HIER'))); t.tabIndex = -1; t.style.right = W - at[0] + 26 + 'px'; t.style.top = at[1] - 34 + 'px'; if (at[0] < 190) { t.style.right = 'auto'; t.style.left = '22px'; t.style.top = corner(b.p, -1, -1)[1] - 6 + 'px'; } t.onclick = () => me.pick(deep); t.onpointerenter = () => me.aim(deep); b.tag = t; return t; };
+  tags.append(label(top), label(low)); box.append(low, posts, top, tags); const ease = 'cubic-bezier(.2,.9,.25,1)';
+  for (const b of both) { const mine = b.deep === here, y = b.deep ? H * .9 : -H * .9, from = mine ? { transform: pose([0, 0, 0, 1], 0) } : { transform: pose([0, y, -200, .8], TILT + 14), opacity: 0 }; b.style.transform = pose(b.p); b.animate([from, { transform: pose(b.p), opacity: 1 }], { duration: time(620), easing: ease }); if (mine) b.firstChild.animate([{ opacity: 0 }, { opacity: 1 }], { duration: time(420) }); }
+  tags.animate([{ opacity: 0, transform: 'translateX(-14px)' }, { opacity: 1, transform: 'none' }], { duration: time(320), delay: time(300), fill: 'backwards', easing: ease }); for (const l of posts.children) l.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: time(420), delay: time(420), fill: 'backwards', easing: 'ease-out' });
+  me.aim = d => { if (me.done) return; me.at = d; for (const b of both) { b.classList.toggle('ziel', b.deep === d); b.tag.classList.toggle('ziel', b.deep === d); } }; me.aim(here); both.find(b => b.deep === here).focus({ preventScroll: true });
+  me.close = () => { if (pile !== me) return; pile = null; $('#screen').classList.remove('stapelt'); box.hidden = true; box.replaceChildren(); cv.focus({ preventScroll: true }); };
+  me.pick = async d => { // die gewählte platte richtet sich auf und kommt nach vorn, die andere sinkt weg
+    if (me.done) return; me.aim(d ??= here); me.done = true; tags.style.opacity = posts.style.opacity = 0; anim(box, [{}, { backgroundColor: 'transparent' }], { duration: 460, fill: 'forwards' }); const f = both.find(b => b.deep === d), r = both.find(b => b !== f), t = time(480);
+    f.style.zIndex = 2; r.animate([{ transform: pose(r.p), opacity: 1 }, { transform: pose([0, r.deep ? vh() * .75 : -vh() * .8, r.deep ? -500 : 200, .6], TILT + 8), opacity: 0 }], { duration: t, easing: 'cubic-bezier(.5,0,.8,.5)', fill: 'forwards' }); f.firstChild.animate([{ opacity: 1 }, { opacity: 0 }], { duration: t, easing: 'ease-in', fill: 'forwards' });
+    await f.animate([{ transform: pose(f.p) }, { transform: pose([0, 0, 0, 1], 0) }], { duration: t, easing: 'cubic-bezier(.45,0,.15,1)', fill: 'forwards' }).finished.catch(() => {}); if (pile !== me) return;
+    if (d === here) return me.close(); const end = cross(o); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); me.close(); await end;
+  };
+  fetchNet().then(() => { if (pile !== me || me.done || here) return; const n = o.home.kids.length; ready(); if (o.home.kids.length !== n) { low.paint(); if (o.path.length < 2) low.tag.querySelector('i').textContent = T('{0} ÄSTE', o.home.kids.length); } }).catch(x => note(x.message));
+}
+async function cross(o) { // ohne flug: die platte hat die andere ebene schon an ihren platz gebracht
+  leave(); dying.clear(); tab.other = { home, path, cam: { ...cam } }; home = tab.home = o.home; path = tab.path = o.path; room = 0; dive = null; far.born = performance.now() + 200; feed('LAYER', home.net ? '01 > 02' : '02 > 01'); Object.assign(cam, { vx: 0, vy: 0, vz: 0 });
+  if (!home.kids.length && path.length < 2) { Object.assign(cam, { x: 0, y: 0, tx: 0, ty: 0, tz: .9, z: .5 }); return open(home); }
+  stretch(); aim(); Object.assign(cam, { x: cam.tx, y: cam.ty, z: cam.tz }); hud(); return refresh();
+}
+function pileKey(e) { // pfeile wählen, enter bestätigt, esc bleibt. noch einmal strg+e springt gleich zur anderen
+  const k = e.key; if (['Control', 'Shift', 'Alt', 'Meta'].includes(k)) return; e.preventDefault(); if (k === 'Escape' || k === 'Backspace') return pile.pick(null); if (k === 'ArrowUp' || k === 'ArrowDown') return pile.aim(k === 'ArrowDown'); if (k === 'Enter' || k === ' ') return pile.pick(pile.at); if (e.ctrlKey && k.toLowerCase() === 'e') return pile.pick(!home.net);
+}
+addEventListener('resize', () => pile?.close());
 
 // ---------- datenstrom ----------
 // echte werte, keine attrappe. die kürzel sind in allen sprachen gleich
@@ -109,7 +216,7 @@ async function beat() {
 function stream() {
   if (!layered() || prefs.flow === false || !flow.p) return; const W = clamp(vw() * .25, 250, 460), x = 26, base = vh() - 60 - (bar() - 34), n = Math.floor(clamp(vh() * .36, 120, 330) / 14), dark = DEEP > 1;
   if (flow.wait.length && now - flow.last > (flow.wait.length > 14 ? 260 : 620)) { const r = flow.wait.shift(); g.font = `500 10.5px ${FONT}`; let s = `${r.t}  ${r.tag}  ${r.text}`; if (g.measureText(s).width > W) { let a = 0, b = s.length; while (a < b - 1) { const m = (a + b) >> 1; g.measureText(s.slice(0, m) + ' …').width > W ? b = m : a = m; } s = s.slice(0, a) + ' …'; } flow.rows.push({ s, level: r.level, born: now }); if (flow.rows.length > 30) flow.rows.shift(); flow.last = now; }
-  const all = boxesOn(cam).filter(b => b[0] < x + W && b[3] > base - n * 14 - 60), free = (i, y0, y1) => { const t = all.some(b => b[1] < y1 && b[3] > y0) ? .3 : 1; return flow.cover[i] = (flow.cover[i] ?? t) + (t - (flow.cover[i] ?? t)) * .1; }, A = (dark ? .5 : .46) * (dive ? Math.abs(ride() * 2 - 1) : 1);
+  const all = boxesOn(cam).filter(b => b[0] < x + W && b[3] > base - n * 14 - 60), free = (i, y0, y1) => { const t = all.some(b => b[1] < y1 && b[3] > y0) ? .3 : 1; return flow.cover[i] = (flow.cover[i] ?? t) + (t - (flow.cover[i] ?? t)) * .1; }, A = (dark ? .5 : .46) * (1 - pileK) * (dive ? Math.abs(ride() * 2 - 1) : 1);
   g.textAlign = 'left'; g.textBaseline = 'middle'; const { p } = flow, rx = Math.max(125000, ...flow.rx);
   [['CPU', flow.cpu, 1, num(p.cpu * 100, 0) + ' %'], ['RAM', null, p.used / p.total, `${size(p.used)} / ${size(p.total)}`], ['NET', flow.rx, rx, `↓ ${rate(p.rx)}  ↑ ${rate(p.tx)}`]].forEach(([t, l, top, v], i) => {
     const y = base - (2 - i) * 17, a = A * free(99 + i, y - 8, y + 8); g.globalAlpha = a; g.fillStyle = INK; g.font = `700 10.5px ${FONT}`; g.fillText(t, x, y); g.font = `500 10.5px ${FONT}`; g.fillText(v, x + 160, y);

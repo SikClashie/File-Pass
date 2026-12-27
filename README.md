@@ -23,7 +23,7 @@ Get the zip from [Releases](https://github.com/SikClashie/File-Pass/releases), e
 - **Enhance:** scroll into a preview image and it breaks into blocks, gets scanned and comes back sharp.
 - **Music and video:** built-in player with waveform seeking and a live spectrum or oscilloscope. Playback continues while you browse.
 - **Search:** filters the open folder instantly and searches all subfolders, or every drive from HOME.
-- **Network layer:** network drives, hosts and their shares live on a second layer behind your local drives. It shows faintly in the background; click it, use the layer switch or press Ctrl+E to dive in. Not available on Android.
+- **Network layer:** network drives, hosts and their shares live on a second layer behind your local drives. It shows faintly behind the branches, large, small or not at all. Click its center, use the layer switch or press Ctrl+E to change layers. In the settings you choose between diving in directly and a stack that tilts both layers into view. Not available on Android.
 - **Data stream:** CPU, memory, network traffic and the system event log scroll quietly in the background. All values are real, and it can be turned off in the settings. Not available on Android.
 - **Tabs and pinned folders**
 - **Light and dark mode**
@@ -58,7 +58,8 @@ Get the zip from [Releases](https://github.com/SikClashie/File-Pass/releases), e
 | Just type, Ctrl+F | Search |
 | Ctrl+C, Ctrl+V | Copy, paste |
 | Arrow keys, Enter | Navigate |
-| Ctrl+E, click the faint tree in the background | Switch between local and network layer |
+| Ctrl+E, click the center of the faint tree | Switch between local and network layer |
+| Layer stack: click, Up/Down and Enter, Esc | Pick a layer, stay where you are |
 | Ctrl+, | Settings |
 | Esc, Backspace, mouse back button | Back |
 

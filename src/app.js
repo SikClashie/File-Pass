@@ -255,13 +255,17 @@ async function open(n) {
 }
 function cutTo(i) { for (const n of path.splice(i + 1)) { n.kids.forEach(kill); n.kids = []; n.boxes = null; n.open = 0; n.long = 0; } }
 const back = () => { if (path.length > 1) open(path[path.length - 2]); };
-async function loadHome() {
-  if (home.net) return loadNet(home); const h = home, d = await api.home(), specs = []; if (h !== home) return;
-  if (layered()) { netz.home = d.drives.filter(x => !x.net); netz.roots = [...new Set([...netz.roots, ...d.drives.filter(x => x.net).map(x => x.path)])]; } // netzlaufwerke wohnen auf der anderen ebene
-  for (const x of layered() ? netz.home : d.drives) specs.push(driveSpec(x));
+function homeSpecs(d) {
+  const specs = (layered() ? d.drives.filter(x => !x.net) : d.drives).map(driveSpec);
   for (const p of d.pins) specs.push({ type: 'dir', key: 'pin' + p.path, label: p.name, item: p });
   for (const p of d.places) specs.push({ type: 'dir', key: 'ort' + p.path, label: p.name, item: p });
   const r = d.recent.filter(i => !pretend.has(i.path)).slice(0, 20); if (r.length) specs.push({ type: 'group', key: 'zuletzt', label: 'ZULETZT', items: r });
+  return specs;
+}
+async function loadHome() {
+  if (home.net) return loadNet(home); const h = home, d = await api.home(), specs = []; if (h !== home) return;
+  if (layered()) { netz.home = d.drives.filter(x => !x.net); netz.roots = [...new Set([...netz.roots, ...d.drives.filter(x => x.net).map(x => x.path)])]; } // netzlaufwerke wohnen auf der anderen ebene
+  specs.push(...homeSpecs(d));
   if (!shorts) { shorts = d.places.filter(p => /^(desktop|dokumente|downloads|bilder|kamera)$/.test(p.name)).map(({ name, path }) => ({ name, path })); showShorts(); }
   if (cur() !== home) return; api.unwatch(); setKids(home, specs, home.kids.length > 0);
 }
@@ -513,7 +517,7 @@ function frame(t) {
     dpr = devicePixelRatio; const w = Math.round(vw() * dpr), h = Math.round(vh() * dpr); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     for (const k of ['x', 'y', 'z']) damp(cam, k, dt);
     step(home, dt); for (const p of path) for (const k of p.kids) step(k, dt); for (const d of [...dying]) step(d, dt);
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); g.setTransform(dpr, 0, 0, dpr, 0, 0); safe(backdrop); safe(stream); safe(farTree); safe(flyby, false); paintTree(w, h); safe(flyby, true); safe(drawRim);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); g.setTransform(dpr, 0, 0, dpr, 0, 0); safe(backdrop); safe(stream); safe(farTree); safe(flyby, false); pileK = calm ? +!!pile : pileK + ((pile && !(pile.done && pile.at === !!home.net) ? 1 : 0) - pileK) * (1 - Math.exp(-dt * 11)); if (!pile) paintTree(w, h); safe(flyby, true); safe(drawRim);
   }
 }
 function paintTree(w, h) {
@@ -660,7 +664,7 @@ async function leap(p) {
   while (n) { await open(n); if (cur() !== n) return; if (n.type !== 'group' && same(n.item.path, p)) return; if (n.rows) { const i = n.rows.find(i => i.dir && within(p, i.path)); if (!i) break; n = twig(n, i); continue; } n = n.kids.find(k => k.type === 'dir' && within(p, k.item.path)) || n.kids.find(k => k.type === 'group' && k.items.some(i => i.dir && within(p, i.path))); }
   note('Diesen Ordner gibt es hier nicht mehr.');
 }
-$('#gear').onclick = () => { cv.focus(); setup(); }; $('#ebene').onclick = () => { cv.focus(); plunge(); }; $('#plus').onclick = newTab; $('#shut').onclick = () => closeTab(tab);
+$('#gear').onclick = () => { cv.focus(); setup(); }; $('#ebene').onclick = () => { cv.focus(); hopTo(); }; $('#plus').onclick = newTab; $('#shut').onclick = () => closeTab(tab);
 function hud() {
   const d = dirNode(), l = d ? itemsOf(d) : [], c = cur(), ds = d ? l.filter(i => i.dir).length : home.kids.filter(k => k.type === 'drive').length, fs = l.length - (d ? ds : 0), sz = l.reduce((a, i) => a + (i.dir ? 0 : i.size), 0);
   const bar = (n, k) => clamp(Math.log10(n + 1) * k, 0, 1) * 134;
@@ -820,8 +824,9 @@ function speak(again) {
   const c = cur(); if (dirNode()) refresh(false); else if (c.type === 'group') { setKids(c, shape(c, c.items), true); stretch(); aim(); hud(); } else { stretch(); aim(); hud(); }
 }
 function setup() {
-  if (closeAsk) return; const keep = p => { Object.assign(prefs, p); api.settings(p).catch(x => note(x.message)); };
-  ask('EINSTELLUNGEN', b => {
+  if (closeAsk || pile) return; const keep = p => { Object.assign(prefs, p); api.settings(p).catch(x => note(x.message)); };
+  ask('EINSTELLUNGEN', box => {
+    const b = el('div', 'wahlen'); box.append(b);
     const row = (t, sub, names, on, act) => { const r = el('div', 'wahl'), l = el('div'), s = el('div', 'acts'); l.append(el('h3', '', T(t)), el('p', '', T(sub)));
       for (const v of names) { const x = el('button', '', T(v)); x.dataset.v = v; x.setAttribute('aria-pressed', v === on()); x.onclick = () => { act(v); for (const y of s.children) y.setAttribute('aria-pressed', y.dataset.v === on()); }; s.append(x); } r.append(l, s); b.append(r); };
     row('ANSICHT', 'Farben der Oberfläche', ['HELL', 'DUNKEL', 'WIE WINDOWS'], () => prefs.theme, v => { keep({ theme: v }); paint(); });
@@ -829,6 +834,8 @@ function setup() {
     row('DOPPELKLICK', 'Auf Lieder und Videos: hier abspielen oder mit dem Windows-Programm öffnen', ['ABSPIELEN', 'ÖFFNEN'], () => prefs.dbl, v => keep({ dbl: v }));
     row('SPRACHE', 'Language, 言語', ['WIE WINDOWS', 'DEUTSCH', 'ENGLISH', '日本語'], () => prefs.lang, v => { keep({ lang: v }); speak(true); closeAsk(null); setup(); });
     row('VERSTECKTE ORDNER UND DATEIEN', 'Erscheinen blass zwischen den anderen', ['AUS', 'AN'], () => prefs.hidden ? 'AN' : 'AUS', v => { if (prefs.hidden === (v === 'AN')) return; keep({ hidden: v === 'AN' }); for (const p of path) for (const k of p.kids) k.peek = k.sprigs = null; if (dirNode()) refresh(false); });
+    if (layered()) row('EBENENWECHSEL', 'Direkt eintauchen oder beide Ebenen im Stapel zeigen', ['DIREKT', 'STAPEL'], () => prefs.hop, v => keep({ hop: v }));
+    if (layered()) row('EBENE IM HINTERGRUND', 'Die andere Ebene schimmert hinter den Ästen durch', ['GROSS', 'KLEIN', 'AUS'], () => prefs.far, v => { keep({ far: v }); far.at = 0; far.fresh = true; far.born = performance.now(); });
     if (layered()) row('DATENSTROM', 'Systemwerte und Ereignisse laufen im Hintergrund mit', ['AUS', 'AN'], () => prefs.flow ? 'AN' : 'AUS', v => { keep({ flow: v === 'AN' }); flow.wait = []; });
   }, [['FERTIG']], true);
   $('#ask .body > .acts').append(coffee());
@@ -1275,15 +1282,15 @@ addEventListener('keydown', e => {
   if (!e.ctrlKey) return; const d = { NumpadAdd: 1, NumpadSubtract: -1 }[e.code] ?? { '+': 1, '=': 1, '-': -1 }[e.key]; if (!d) return;
   e.preventDefault(); e.stopImmediatePropagation(); const f = 1.1 ** d, under = document.elementsFromPoint(...ptr), pic = under.find(x => x.classList?.contains('bild'));
   if (pic) return void pic.dispatchEvent(new CustomEvent('zoomkey', { detail: { f, x: ptr[0], y: ptr[1] } }));
-  if (stage || closeAsk || !home || !under.includes(cv)) return; showNames(null); const r = cv.getBoundingClientRect(); zoomAt(ptr[0] - r.left, ptr[1] - r.top, f);
+  if (stage || closeAsk || pile || !home || !under.includes(cv)) return; showNames(null); const r = cv.getBoundingClientRect(); zoomAt(ptr[0] - r.left, ptr[1] - r.top, f);
 }, true);
-addEventListener('mouseup', e => { if (e.button === 3 && !closeAsk) back(); });
+addEventListener('mouseup', e => { if (e.button === 3 && !closeAsk) pile ? pile.pick(null) : back(); });
 addEventListener('keydown', e => {
-  if (stage) { if (e.key === 'Escape') { e.preventDefault(); stage.leave(); } return; } if (closeAsk) { if (e.key === 'Escape') closeAsk(null); return; } if (!home) return;
+  if (stage) { if (e.key === 'Escape') { e.preventDefault(); stage.leave(); } return; } if (closeAsk) { if (e.key === 'Escape') closeAsk(null); return; } if (!home) return; if (pile) return pileKey(e);
   const f = document.activeElement === $('#find');
   if (e.key === 'Escape') { if (f || $('#find').value) return closeFind(); if (sel || marked.size) { marked.clear(); look(null); settle(); return fold(); } return back(); }
   if (e.ctrlKey && /^[tw]$/i.test(e.key)) { e.preventDefault(); return void (e.key.toLowerCase() === 't' ? newTab() : closeTab(tab)); }
-  if (e.ctrlKey && e.key.toLowerCase() === 'e') { e.preventDefault(); return void plunge(); }
+  if (e.ctrlKey && e.key.toLowerCase() === 'e') { e.preventDefault(); return void hopTo(); }
   if (e.ctrlKey && e.key === 'Tab') { e.preventDefault(); return turnTabs(e.shiftKey ? -1 : 1); }
   if (f && e.key !== 'Enter' && !e.key.startsWith('Arrow')) return;
   const it = marked.size ? [...marked.values()] : sel ? [sel.item] : [];
@@ -1314,6 +1321,6 @@ new ResizeObserver(() => { frameLines(); if (home) { showList(); aim(); showTabs
 
 (async () => {
   await document.fonts.load(`600 14px ${FONT}`).catch(() => {});
-  const s = await api.settings().catch(() => null) || {}; shorts = s.shortcuts || null; prefs = { hidden: !!s.hidden, theme: ['DUNKEL', 'WIE WINDOWS'].includes(s.theme) ? s.theme : 'HELL', lang: ['DEUTSCH', 'ENGLISH', '日本語'].includes(s.lang) ? s.lang : 'WIE WINDOWS', tone: ['SCOPE', 'BEIDES', 'AUS'].includes(s.tone) ? s.tone : 'RAHMEN', dbl: s.dbl === 'ÖFFNEN' ? s.dbl : 'ABSPIELEN', flow: s.flow !== false }; speak(); for (const l of s.lists || []) asLists.add(l); home = newTree(); home.start = performance.now() + 120; path = [home]; tab = addTab(home); tab.front = true; paint(); hud(); requestAnimationFrame(frame);
+  const s = await api.settings().catch(() => null) || {}; shorts = s.shortcuts || null; prefs = { hidden: !!s.hidden, theme: ['DUNKEL', 'WIE WINDOWS'].includes(s.theme) ? s.theme : 'HELL', lang: ['DEUTSCH', 'ENGLISH', '日本語'].includes(s.lang) ? s.lang : 'WIE WINDOWS', tone: ['SCOPE', 'BEIDES', 'AUS'].includes(s.tone) ? s.tone : 'RAHMEN', dbl: s.dbl === 'ÖFFNEN' ? s.dbl : 'ABSPIELEN', flow: s.flow !== false, hop: s.hop === 'STAPEL' ? s.hop : 'DIREKT', far: ['KLEIN', 'AUS'].includes(s.far) ? s.far : 'GROSS' }; speak(); for (const l of s.lists || []) asLists.add(l); home = newTree(); home.start = performance.now() + 120; path = [home]; tab = addTab(home); tab.front = true; paint(); hud(); requestAnimationFrame(frame);
   await open(home); cam.z = cam.tz * .72; if (layered()) { setTimeout(() => fetchNet().catch(() => {}), 900); setTimeout(beat, 1200); }
 })();
