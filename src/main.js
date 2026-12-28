@@ -1,6 +1,6 @@
 // Hauptprozess: Fenster, Dateizugriff, Vorschaubilder.
 // Grundregel: Dieses Programm löscht und überschreibt keine Dateien des Nutzers.
-const { app, BrowserWindow, ipcMain, protocol, nativeImage, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, nativeImage, nativeTheme, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
@@ -30,9 +30,9 @@ function loadSettings() {
   if (!process.env.PP_TEST && !fs.existsSync(settingsFile())) try { settings = { ...settings, ...JSON.parse(fs.readFileSync(old, 'utf8')) }; } catch {}
   try { settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch {}
 }
-function overlay() {
-  return { color: '#16181c', symbolColor: '#e9e8eb', height: 32 };
-}
+// die fensterknöpfe liegen auf der oberfläche. linux kann sie nicht durchsichtig machen
+const overlay = dark => ({ color: WIN ? '#00000000' : dark ? '#02090c' : '#c9c9cd', symbolColor: dark ? '#e9e8eb' : '#38322f', height: 32 });
+const darkNow = () => settings.theme === 'DUNKEL' || (settings.theme === 'WIE WINDOWS' && nativeTheme.shouldUseDarkColors);
 
 // ---------- hilfen ----------
 const timeout = (p, ms, fallback) =>
@@ -466,7 +466,7 @@ handle('peek', async dir => {
   const l = all.filter(d => !HIDDEN.test(d.name) && !hidden.has(d.name));
   return { dirs: l.filter(d => d.isDirectory()).length, files: l.filter(d => !d.isDirectory()).length };
 });
-handle('night', dark => win?.setTitleBarOverlay({ ...overlay(), color: dark ? (WIN ? '#00000000' : '#02090c') : overlay().color }));
+handle('night', dark => win?.setTitleBarOverlay(overlay(!!dark)));
 let copyWord = 'kopie';
 handle('tongue', l => { copyWord = { en: 'copy', ja: 'コピー' }[l] || 'kopie'; });
 // suche in die tiefe, flache ordner zuerst. treffer kommen häppchenweise, eine neue suche beendet die alte
@@ -532,8 +532,8 @@ handle('settings', s => {
 function createWindow(extra = {}) {
   win = new BrowserWindow({
     width: 1360, height: 820, minWidth: 720, minHeight: 520,
-    backgroundColor: '#16181c',
-    titleBarStyle: 'hidden', titleBarOverlay: overlay(), show: false,
+    backgroundColor: darkNow() ? '#041a20' : '#f1f0f2',
+    titleBarStyle: 'hidden', titleBarOverlay: overlay(darkNow()), show: false,
     icon: path.join(__dirname, WIN ? 'icon.ico' : 'icon.png'),
     ...extra,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, ...(extra.webPreferences || {}) },
@@ -554,7 +554,7 @@ function createWindow(extra = {}) {
   ipcMain.removeHandler('fullsoon'); ipcMain.handle('fullsoon', () => { before = win && !win.isMaximized() && !win.isFullScreen() ? win.getBounds() : null; return {}; });
   win.on('leave-full-screen', () => { const b = before; before = null; if (b) setTimeout(() => win?.setBounds(b), 60); });
   win.on('closed', () => { win = null; watch(null); });
-  win.loadFile(path.join(__dirname, 'index.html'));
+  win.loadFile(path.join(__dirname, 'index.html'), { hash: darkNow() ? 'nacht' : '' });
   return win;
 }
 

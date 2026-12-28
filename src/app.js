@@ -1,4 +1,5 @@
 'use strict';
+if (location.hash === '#nacht') document.documentElement.classList.add('nacht'); // schon vor den einstellungen, sonst blitzt es beim start hell
 // ---------- helfer ----------
 const $ = s => document.querySelector(s);
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
@@ -563,8 +564,8 @@ function paintTree(w, h) {
 // der rahmen wird in jedem bild über die äste gezeichnet. als svg über der zeichenfläche hat ihn chromium auf dem tablet in jedem bild neu gerastert, das kostete fast die hälfte der zeit
 let rim = null;
 function frameLines() {
-  // im dunkeln reicht die fläche bis an den fensterrand. rechts taucht die linie dann unter den fensterknöpfen durch
-  const w = vw(), m = w / 2, t = tray(w), o = navigator.windowControlsOverlay, a = o?.visible && $('#drag').offsetHeight && $('#screen').offsetTop < 9 && o.getTitlebarAreaRect(), d = a ? Math.max(6, a.y + a.height - 7) : 0, c = a ? Math.max(m + t + 22, a.x + a.width - $('#screen').offsetLeft - 22 - d) : 0;
+  // die fläche reicht bis an den fensterrand. rechts taucht die linie dann unter den fensterknöpfen durch
+  const w = vw(), m = w / 2, t = tray(w), o = navigator.windowControlsOverlay, a = o?.visible && $('#drag').offsetHeight && o.getTitlebarAreaRect(), d = a ? Math.max(6, a.y + a.height - 7) : 0, c = a ? Math.max(m + t + 22, a.x + a.width - $('#screen').offsetLeft - 22 - d) : 0;
   const right = a ? `H${c}l${d} ${d}H${w - 46}L${w - 14} ${46 + d}` : `H${w - 54}L${w - 14} 53`, P = d => new Path2D(d), u = bar() - 34, h = vh() - u; // u: um so viel ist die untere leiste für finger höher
   rim = { w, h: h + u, bar: bar(), lines: [[P(`M0 15H${m - t}l15 27H${m + t}l15 -27${right}V${h * .4}M0 ${h - 44}H${w * .36}l16 9M${w} ${h - 44}H${w * .74}l-14 9M${w} ${h - 38}H${w * .76}`), 1.5], [P(`M0 ${h - 38}H${w * .34}`), 1], [P(`M18 10v10M${w - 72} ${10 + d}v10M24 ${h - 48}v14M${w - 90} ${h - 48}l-6 14`), 5]] };
 }
@@ -573,12 +574,12 @@ const rgba = (hex, a) => { if (hex.length === 4) hex = '#' + [...hex.slice(1)].m
 function drawRim() {
   if (!rim) return; const { w, h } = rim; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1;
   const night = DEEP > 1, haze = (c, a) => { const k = g.createLinearGradient(0, 0, 0, 68); k.addColorStop(.55, rgba(c, a)); k.addColorStop(1, rgba(c, 0)); g.fillStyle = k; g.fillRect(0, 0, w, 68); };
-  if (night) { g.globalCompositeOperation = 'destination-out'; haze('#000', .94); g.globalCompositeOperation = 'source-over'; haze(HAZE, .3); } else haze(HAZE, .92); // im dunkeln verblassen die äste unter der kopfzeile, der hintergrund läuft durch
+  g.globalCompositeOperation = 'destination-out'; haze('#000', .94); g.globalCompositeOperation = 'source-over'; if (night) haze(HAZE, .3); // hier verblassen die äste unter der kopfzeile, der hintergrund läuft durch
   g.strokeStyle = INK; g.lineJoin = 'miter'; g.lineCap = 'butt'; for (const [p, lw] of rim.lines) { g.lineWidth = lw; g.stroke(p); }
-  if (night) { // punktraster statt fläche
-    const s = Math.max(2, Math.round(2.5 * dpr)); if (dots.s !== s) { dots.s = s; dots.p = g.createPattern(stamp(s * 2, s * 2, q => { q.fillStyle = '#9fd6d8'; for (const [x, y] of [[.5, .5], [1.5, 1.5]]) { q.beginPath(); q.arc(x * s, y * s, s * .34, 0, 7); q.fill(); } }), 'repeat'); }
-    const y = Math.round((h - rim.bar) * dpr); g.setTransform(1, 0, 0, 1, 0, y); g.globalAlpha = .3; g.fillStyle = dots.p; g.fillRect(0, 0, cv.width, cv.height - y); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  } else { g.globalAlpha = .2; g.fillStyle = '#8d8986'; g.fillRect(0, h - rim.bar, w, rim.bar); } g.globalAlpha = 1;
+  { // punktraster statt fläche
+    const s = Math.max(2, Math.round(2.5 * dpr)), key = s + (night ? 'n' : 't'); if (dots.s !== key) { dots.s = key; dots.p = g.createPattern(stamp(s * 2, s * 2, q => { q.fillStyle = night ? '#9fd6d8' : '#6d6864'; for (const [x, y] of [[.5, .5], [1.5, 1.5]]) { q.beginPath(); q.arc(x * s, y * s, s * .34, 0, 7); q.fill(); } }), 'repeat'); }
+    const y = Math.round((h - rim.bar) * dpr); g.setTransform(1, 0, 0, 1, 0, y); g.globalAlpha = night ? .3 : .42; g.fillStyle = dots.p; g.fillRect(0, 0, cv.width, cv.height - y); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  } g.globalAlpha = 1;
 }
 
 // ---------- tabs ----------
