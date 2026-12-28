@@ -466,7 +466,7 @@ handle('peek', async dir => {
   const l = all.filter(d => !HIDDEN.test(d.name) && !hidden.has(d.name));
   return { dirs: l.filter(d => d.isDirectory()).length, files: l.filter(d => !d.isDirectory()).length };
 });
-handle('night', dark => win?.setTitleBarOverlay({ ...overlay(), color: dark ? '#060607' : overlay().color }));
+handle('night', dark => win?.setTitleBarOverlay({ ...overlay(), color: dark ? (WIN ? '#00000000' : '#02090c') : overlay().color }));
 let copyWord = 'kopie';
 handle('tongue', l => { copyWord = { en: 'copy', ja: 'コピー' }[l] || 'kopie'; });
 // suche in die tiefe, flache ordner zuerst. treffer kommen häppchenweise, eine neue suche beendet die alte

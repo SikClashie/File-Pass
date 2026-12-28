@@ -9,9 +9,9 @@ const caseKey = s => (WIN ? s.toLowerCase() : s), trimSep = s => (WIN ? s.replac
 const inDir = d => { d = trimSep(d); return d.endsWith(DIV) ? d : d + DIV; }; // so beginnt alles, was in diesem ordner liegt
 const CY = '#4ce7f3', ON = '#38322f', FONT = 'Bahnschrift, "Segoe UI", "Yu Gothic UI", "Noto Sans", "Noto Sans CJK JP", Ubuntu, Cantarell, sans-serif';
 // farben der zeichenfläche. ON steht immer auf türkis, PAPER auf INK
-const HELL = { INK: '#38322f', PAPER: '#fff', LINE: '#c2bfbd', MAIN: '#77716d', RAY: '#dcdad9', HALO: 'rgba(255,255,255,.9)', FACE: '#fff', RIM: '#d9d7d6', BLANK: '#e4e2e4', BACK: '#f1f0f2', HAZE: '#fff', GHOST: '84,84,130', DEEP: 1 };
-const DUNKEL = { INK: '#dedbd8', PAPER: '#131416', LINE: '#45474d', MAIN: '#96928f', RAY: '#25272b', HALO: 'rgba(17,18,20,.92)', FACE: '#17181b', RIM: '#33353a', BLANK: '#1f2125', BACK: '#101113', HAZE: '#121315', GHOST: '150,158,225', DEEP: 1.15 };
-let { INK, PAPER, LINE, MAIN, RAY, HALO, FACE, RIM, BLANK, BACK, HAZE, GHOST, DEEP } = HELL;
+const HELL = { INK: '#38322f', PAPER: '#fff', LINE: '#c2bfbd', MAIN: '#77716d', RAY: '#dcdad9', HALO: 'rgba(255,255,255,.9)', FACE: '#fff', RIM: '#d9d7d6', BLANK: '#e4e2e4', BACK: '#f1f0f2', HAZE: '#fff', GHOST: '84,84,130', DEEP: 1, TAG: '#38322f' };
+const DUNKEL = { INK: '#e8f4f4', PAPER: '#04161d', LINE: '#48767d', MAIN: '#b4d0d3', RAY: '#183f48', HALO: 'rgba(2,16,21,.9)', FACE: '#04171d', RIM: '#17424b', BLANK: '#08232b', BACK: '#021116', HAZE: '#04161c', GHOST: '80,190,200', DEEP: 1.2, TAG: '#2fd3bd' };
+let { INK, PAPER, LINE, MAIN, RAY, HALO, FACE, RIM, BLANK, BACK, HAZE, GHOST, DEEP, TAG } = HELL;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const OUT = 'cubic-bezier(.16,1,.3,1)';
 const anim = (e, f, o) => e.animate(f, { easing: OUT, fill: 'backwards', ...o, duration: calm ? 1 : o.duration, delay: calm ? 0 : o.delay || 0 });
@@ -91,7 +91,7 @@ let now = performance.now();
 let tabs = [], tab = null;       // jeder tab hat sein eigenes geflecht
 const cur = () => path[path.length - 1];
 const dirNode = () => path.findLast(n => n.type === 'dir' || n.type === 'drive');
-let prefs = { hidden: false, theme: 'HELL', lang: 'WIE WINDOWS', tone: 'RAHMEN', dbl: 'ABSPIELEN' }, via = null; // via: ziel eines sprungs, der auch durch versteckte ordner führen darf
+let prefs = { hidden: false, theme: 'HELL', lang: 'WIE WINDOWS', tone: 'RAHMEN', dbl: 'ABSPIELEN', sfx: 'AUS', tint: false, glitch: false }, via = null; // via: ziel eines sprungs, der auch durch versteckte ordner führen darf
 const passing = i => (via && i.dir && within(via, i.path)) || path.some(n => n.item?.path === i.path);
 const itemsOf = d => (d?.items || []).filter(i => !pretend.has(i.path) && (!i.hidden || prefs.hidden || passing(i)));
 
@@ -104,9 +104,10 @@ function node(type, key, label, parent, more) {
 }
 // eigene bezeichnungen folgen der sprache, namen von der platte nie
 const say = n => n.type === 'home' && n.net ? T(n.label) : n.type === 'group' && /^(g:|zuletzt)/.test(n.key) ? T(n.label) : n.key.startsWith('ort') ? T(n.label.toUpperCase()) : n.label;
+const fullName = n => n.type === 'file' ? n.label : say(n).toUpperCase();
 function dress(n) {
-  const { type } = n; n.text = short(type === 'file' ? n.label : say(n).toUpperCase(), type === 'file' ? 26 : type === 'group' ? 40 : 24);
-  if (type === 'group') n.text += '  /  ' + n.items.length; if (type === 'host') n.text += '  /  ' + (n.ms == null ? T('OFFLINE') : n.shares.length);
+  const { type } = n; n.text = short(fullName(n), type === 'file' ? 26 : type === 'group' ? 40 : 24);
+  n.tail = type === 'group' ? '  /  ' + n.items.length : type === 'host' ? '  /  ' + (n.ms == null ? T('OFFLINE') : n.shares.length) : ''; n.text += n.tail;
   g.font = fontOf(n); n.tw = g.measureText(n.text).width; if (n.sub) { g.font = `500 11px ${FONT}`; n.sw = g.measureText(n.sub).width; }
   n.pic = type === 'file' && kind(n.item) === 'BILDER';
   return n;
@@ -236,7 +237,7 @@ function stretch() {
 // ---------- öffnen und schließen ----------
 async function open(n) {
   const t = ++token; showNames(null); closeFind(true); if (sel) look(null);
-  const at = path.indexOf(n);
+  const at = path.indexOf(n); if (at < 0 || at < path.length - 1) chime(at < 0 ? 'open' : 'back', at < 0 ? path.indexOf(n.parent) : at);
   if (at < 0) {
     const pi = path.indexOf(n.parent); if (pi < 0) return;
     cutTo(pi); path.push(n);
@@ -248,10 +249,10 @@ async function open(n) {
     else if (n.type === 'home') { await loadHome(); if (t !== token) return; }
     else {
       n.wait = true; const t0 = performance.now(), l = await api.list(n.item.path); n.wait = false; feed('READ', `${n.label.toUpperCase()}  DIR ${l.filter(i => i.dir).length}  FILE ${l.filter(i => !i.dir).length}  ${ms(performance.now() - t0)}`);
-      if (t !== token) return; n.items = l; setKids(n, shape(n, itemsOf(n)), at >= 0);
+      if (t !== token) return; n.items = l; setKids(n, shape(n, itemsOf(n)), at >= 0); if (at < 0 && l.length >= 30) setTimeout(() => { if (cur() === n) shock(1.3); }, 380); // große ordner reißen das bild kurz auf
     }
-  } catch (e) { n.wait = false; if (t !== token) return; note(e.message); if (n.parent) { cutTo(path.indexOf(n.parent)); stretch(); aim(); hud(); } return; }
-  stretch(); aim(); hud();
+  } catch (e) { n.wait = false; if (t !== token) return; chime('fail'); note(e.message); if (n.parent) { cutTo(path.indexOf(n.parent)); stretch(); aim(); hud(); } return; }
+  stretch(); aim(); hud(); typing(n.kids);
 }
 function cutTo(i) { for (const n of path.splice(i + 1)) { n.kids.forEach(kill); n.kids = []; n.boxes = null; n.open = 0; n.long = 0; } }
 const back = () => { if (path.length > 1) open(path[path.length - 2]); };
@@ -417,9 +418,19 @@ function step(n, dt) {
 }
 function plate(x, y, w, h, fill, flip, wipe) {
   w *= wipe; if (w < 2) return; const s = flip ? -1 : 1, c = Math.min(8, w), p = new Path2D(); p.moveTo(x, y); p.lineTo(x + s * (flip ? w : w - c), y); p.lineTo(x + s * (flip ? w - c : w), y + h); p.lineTo(x, y + h); p.closePath();
-  echo(p, 6, 7, fill === CY ? '#1fa9b6' : INK); g.fillStyle = fill; g.fill(p);
+  echo(p, 6, 7, fill === CY ? '#1fa9b6' : TAG); g.fillStyle = fill; g.fill(p);
+}
+// gekürzte namen laufen beim überfahren hin und her, bis alles einmal zu lesen war. an beiden enden bleiben sie kurz stehen
+const roll = { n: null, t: 0 }, REST = .75, PACE = 60; // pause in s, tempo in punkten je s
+function slide(n, room, text) { // um wie viel der volle name gerade verschoben ist, null: er passt
+  if (n !== hover || calm || drag?.on) return null; const over = g.measureText(text).width - room; if (over < 2) return null; if (roll.n !== n) Object.assign(roll, { n, t: now }); return over * swing((now - roll.t) / 1000, over);
+}
+const swing = (t, over) => { const go = Math.max(.6, over / PACE), k = t % (2 * (REST + go)), e = x => x * x * (3 - 2 * x); return k < REST ? 0 : k < REST + go ? e((k - REST) / go) : k < 2 * REST + go ? 1 : 1 - e((k - 2 * REST - go) / go); };
+function running(text, x, y, w, off, halo) { // der volle name in einem fenster von der breite des gekürzten
+  g.save(); g.beginPath(); g.rect(x - 1, y - 24, w + 2, 48); g.clip(); g.textAlign = 'left'; if (halo) g.strokeText(text, x - off, y); g.fillText(text, x - off, y); g.restore();
 }
 function words(n, x, y, color, flip, w, h) { // text erscheint mit dem schild
+  const full = fullName(n) + n.tail, off = n.wipe === 1 && n.text !== full ? slide(n, n.tw, full) : null; if (off !== null) { g.fillStyle = color; return running(full, flip ? x - 9 - n.tw : x + 9, y + 1, n.tw, off); }
   g.save(); g.beginPath(); g.rect(flip ? x - w * n.wipe : x, y - h, w * n.wipe, h * 2); g.clip();
   g.fillStyle = color; g.textAlign = flip ? 'right' : 'left'; g.fillText(n.text, flip ? x - 9 : x + 9, y + 1); g.restore();
 }
@@ -452,11 +463,13 @@ function drawNode(n) {
   g.font = fontOf(n);
   if (n.hub > .5) { // offener knoten: nackter, fetter name neben der scheibe
     g.globalAlpha *= (n.hub - .5) * 2; g.font = `700 ${n.type === 'home' ? 24 : 19}px ${FONT}`; g.textAlign = 'left';
-    g.strokeStyle = HALO; g.lineWidth = 9; g.lineJoin = 'round'; g.strokeText(n.text, x + r + 11, y + 1); g.fillStyle = INK; g.fillText(n.text, x + r + 11, y + 1); return;
+    g.strokeStyle = HALO; g.lineWidth = 9; g.lineJoin = 'round'; g.fillStyle = INK;
+    const full = fullName(n) + n.tail, w = n.text === full ? 0 : g.measureText(n.text).width, off = w ? slide(n, w, full) : null; if (off !== null) return running(full, x + r + 11, y + 1, w, off, true);
+    g.strokeText(n.text, x + r + 11, y + 1); g.fillText(n.text, x + r + 11, y + 1); return;
   }
   const s = flip ? -1 : 1;
   if (n.type === 'host') { g.strokeStyle = lit ? CY : INK; g.lineWidth = 1.6; hexa(x, y, 11.5 * Math.min(1, n.grow * 1.4)); g.stroke(); if (n.ms == null) g.globalAlpha *= .5; }
-  if (n.type === 'dir' || n.type === 'host') { const w = n.tw + 24; plate(x + s * 12, y - 11, w, 22, lit ? CY : INK, flip, n.wipe); words(n, x + s * 12, y, lit ? ON : PAPER, flip, w, 14); }
+  if (n.type === 'dir' || n.type === 'host') { const w = n.tw + 24; plate(x + s * 12, y - 11, w, 22, lit ? CY : TAG, flip, n.wipe); words(n, x + s * 12, y, lit ? ON : DEEP > 1 && g.globalAlpha < .65 ? INK : PAPER, flip, w, 14); } // im dunkeln brauchen blasse schilder helle schrift
   else if (n.type === 'group') {
     folder(flip ? x - 54 : x + 9, y - 42, 1, n.lit, INK); const w = n.tw + 26, px = x + s * 58;
     plate(px, y - 11, w, 22, CY, flip, n.wipe); words(n, px, y, ON, flip, w, 14);
@@ -489,20 +502,20 @@ function ring(n, lit) {
   g.fillStyle = INK; g.textAlign = 'center'; g.font = `italic 700 40px ${FONT}`; g.fillText(n.item.name[0], x - 2, y - 4);
   if (n.net) { g.strokeStyle = lit ? CY : MAIN; g.lineWidth = 1.4; const q = calm ? 0 : now / 2600; for (let i = 0; i < 3; i++) arcAt(x, y, r + 9, q + i * 2.0944, q + i * 2.0944 + (n.off ? .25 : 1.1)); } // kreisende bögen: dieses laufwerk hängt am netz
   g.font = `600 10px ${FONT}`; g.fillText(n.off ? T('OFFLINE') : size(n.free), x, y + 21);
-  g.font = `600 12px ${FONT}`; g.fillText(short((n.vol || T('LAUFWERK')).toUpperCase(), 18), x, y + 54);
+  g.font = `600 12px ${FONT}`; const vol = (n.vol || T('LAUFWERK')).toUpperCase(), brief = short(vol, 18), room = brief === vol ? 0 : g.measureText(brief).width, off = room ? slide(n, room, vol) : null; off === null ? g.fillText(brief, x, y + 54) : running(vol, x - room / 2, y + 54, room, off);
 }
 function photo(n, lit) {
   const { x, y } = n, s = n.grow, w = 104 * s, h = 76 * s, im = thumb(n.item), c = 12 * s, A = g.globalAlpha;
   const o = new Path2D(); o.moveTo(x - w / 2, y - h / 2); o.lineTo(x + w / 2 - c, y - h / 2); o.lineTo(x + w / 2, y - h / 2 + c); o.lineTo(x + w / 2, y + h / 2); o.lineTo(x - w / 2 + c, y + h / 2); o.lineTo(x - w / 2, y + h / 2 - c); o.closePath();
   const fade = im ? clamp((now - im.t) / 300, 0, 1) : 0, k = im ? Math.max(w / im.naturalWidth, h / im.naturalHeight) : 0;
-  if (im) { // winzige kopie, groß gezogen: das bild spiegelt sich unscharf dahinter
-    im.soft ??= stamp(20, 16, q => { const z = Math.max(16 / im.naturalWidth, 12 / im.naturalHeight), a = im.naturalWidth * z, b = im.naturalHeight * z; q.beginPath(); q.rect(2, 2, 16, 12); q.clip(); q.drawImage(im, 10 - a / 2, 8 - b / 2, a, b); });
-    g.globalAlpha = A * .34 * fade; g.drawImage(im.soft, x - w * .625 + 9 * s, y - h * .667 + 10 * s, w * 1.25, h * 1.333); g.globalAlpha = A;
+  const pic = im && prefs.tint ? dyed(im) : im; if (im) { // winzige kopie, groß gezogen: das bild spiegelt sich unscharf dahinter
+    pic.soft ??= stamp(20, 16, q => { const z = Math.max(16 / im.naturalWidth, 12 / im.naturalHeight), a = im.naturalWidth * z, b = im.naturalHeight * z; q.beginPath(); q.rect(2, 2, 16, 12); q.clip(); q.drawImage(pic, 10 - a / 2, 8 - b / 2, a, b); });
+    g.globalAlpha = A * .34 * fade; g.drawImage(pic.soft, x - w * .625 + 9 * s, y - h * .667 + 10 * s, w * 1.25, h * 1.333); g.globalAlpha = A;
   } else echo(o, 9, 10);
   g.save(); g.fillStyle = BLANK; g.fill(o); g.save(); g.clip(o);
-  if (im) { const iw = im.naturalWidth * k, ih = im.naturalHeight * k; g.globalAlpha = A * fade; g.drawImage(im, x - iw / 2, y - ih / 2, iw, ih); }
+  if (im) { const iw = im.naturalWidth * k, ih = im.naturalHeight * k; g.globalAlpha = A * fade; g.drawImage(pic, x - iw / 2, y - ih / 2, iw, ih); }
   g.restore(); if (lit) glow(() => g.stroke(o), 3); else { g.strokeStyle = INK; g.lineWidth = 1.6; g.stroke(o); } g.restore();
-  g.font = `500 11px ${FONT}`; g.textAlign = 'center'; g.fillStyle = INK; if (n.wipe > .5) g.fillText(short(n.label, 17), x, y + 50);
+  g.font = `500 11px ${FONT}`; g.textAlign = 'center'; g.fillStyle = INK; if (n.wipe > .5) { const off = n.label.length > 17 ? slide(n, w, n.label) : null; off === null ? g.fillText(short(n.label, 17), x, y + 50) : running(n.label, x - w / 2, y + 50, w, off); }
 }
 const RAYS = [[-2.62, 5200], [2.02, 4200], [.63, 5200], [-.52, 4600]];
 let last = performance.now(), dpr = 1;
@@ -517,7 +530,7 @@ function frame(t) {
     dpr = devicePixelRatio; const w = Math.round(vw() * dpr), h = Math.round(vh() * dpr); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     for (const k of ['x', 'y', 'z']) damp(cam, k, dt);
     step(home, dt); for (const p of path) for (const k of p.kids) step(k, dt); for (const d of [...dying]) step(d, dt);
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); g.setTransform(dpr, 0, 0, dpr, 0, 0); safe(backdrop); safe(stream); safe(farTree); safe(flyby, false); pileK = calm ? +!!pile : pileK + ((pile && !(pile.done && pile.at?.live) ? 1 : 0) - pileK) * (1 - Math.exp(-dt * 11)); if (!pile || pile.down) paintTree(w, h); safe(flyby, true); safe(drawRim);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); g.setTransform(dpr, 0, 0, dpr, 0, 0); safe(backdrop); safe(stream); safe(farTree); safe(flyby, false); pileK = calm ? +!!pile : pileK + ((pile && !(pile.done && pile.at?.live) ? 1 : 0) - pileK) * (1 - Math.exp(-dt * 11)); if (!pile || pile.down) paintTree(w, h); safe(flyby, true); safe(drawRim); safe(scramble, w, h);
   }
 }
 function paintTree(w, h) {
@@ -550,15 +563,22 @@ function paintTree(w, h) {
 // der rahmen wird in jedem bild über die äste gezeichnet. als svg über der zeichenfläche hat ihn chromium auf dem tablet in jedem bild neu gerastert, das kostete fast die hälfte der zeit
 let rim = null;
 function frameLines() {
-  const w = vw(), m = w / 2, t = tray(w), P = d => new Path2D(d), u = bar() - 34, h = vh() - u; // u: um so viel ist die untere leiste für finger höher
-  rim = { w, h: h + u, bar: bar(), lines: [[P(`M0 15H${m - t}l15 27H${m + t}l15 -27H${w - 54}L${w - 14} 53V${h * .4}M0 ${h - 44}H${w * .36}l16 9M${w} ${h - 44}H${w * .74}l-14 9M${w} ${h - 38}H${w * .76}`), 1.5], [P(`M0 ${h - 38}H${w * .34}`), 1], [P(`M18 10v10M${w - 72} 10v10M24 ${h - 48}v14M${w - 90} ${h - 48}l-6 14`), 5]] };
+  // im dunkeln reicht die fläche bis an den fensterrand. rechts taucht die linie dann unter den fensterknöpfen durch
+  const w = vw(), m = w / 2, t = tray(w), o = navigator.windowControlsOverlay, a = o?.visible && $('#drag').offsetHeight && $('#screen').offsetTop < 9 && o.getTitlebarAreaRect(), d = a ? Math.max(6, a.y + a.height - 7) : 0, c = a ? Math.max(m + t + 22, a.x + a.width - $('#screen').offsetLeft - 22 - d) : 0;
+  const right = a ? `H${c}l${d} ${d}H${w - 46}L${w - 14} ${46 + d}` : `H${w - 54}L${w - 14} 53`, P = d => new Path2D(d), u = bar() - 34, h = vh() - u; // u: um so viel ist die untere leiste für finger höher
+  rim = { w, h: h + u, bar: bar(), lines: [[P(`M0 15H${m - t}l15 27H${m + t}l15 -27${right}V${h * .4}M0 ${h - 44}H${w * .36}l16 9M${w} ${h - 44}H${w * .74}l-14 9M${w} ${h - 38}H${w * .76}`), 1.5], [P(`M0 ${h - 38}H${w * .34}`), 1], [P(`M18 10v10M${w - 72} ${10 + d}v10M24 ${h - 48}v14M${w - 90} ${h - 48}l-6 14`), 5]] };
 }
+const dots = { s: 0, p: null };
 const rgba = (hex, a) => { if (hex.length === 4) hex = '#' + [...hex.slice(1)].map(c => c + c).join(''); return `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`; };
 function drawRim() {
   if (!rim) return; const { w, h } = rim; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1;
-  const k = g.createLinearGradient(0, 0, 0, 68); k.addColorStop(.55, rgba(HAZE, .92)); k.addColorStop(1, rgba(HAZE, 0)); g.fillStyle = k; g.fillRect(0, 0, w, 68);
+  const night = DEEP > 1, haze = (c, a) => { const k = g.createLinearGradient(0, 0, 0, 68); k.addColorStop(.55, rgba(c, a)); k.addColorStop(1, rgba(c, 0)); g.fillStyle = k; g.fillRect(0, 0, w, 68); };
+  if (night) { g.globalCompositeOperation = 'destination-out'; haze('#000', .94); g.globalCompositeOperation = 'source-over'; haze(HAZE, .3); } else haze(HAZE, .92); // im dunkeln verblassen die äste unter der kopfzeile, der hintergrund läuft durch
   g.strokeStyle = INK; g.lineJoin = 'miter'; g.lineCap = 'butt'; for (const [p, lw] of rim.lines) { g.lineWidth = lw; g.stroke(p); }
-  g.globalAlpha = .2; g.fillStyle = '#8d8986'; g.fillRect(0, h - rim.bar, w, rim.bar); g.globalAlpha = 1;
+  if (night) { // punktraster statt fläche
+    const s = Math.max(2, Math.round(2.5 * dpr)); if (dots.s !== s) { dots.s = s; dots.p = g.createPattern(stamp(s * 2, s * 2, q => { q.fillStyle = '#9fd6d8'; for (const [x, y] of [[.5, .5], [1.5, 1.5]]) { q.beginPath(); q.arc(x * s, y * s, s * .34, 0, 7); q.fill(); } }), 'repeat'); }
+    const y = Math.round((h - rim.bar) * dpr); g.setTransform(1, 0, 0, 1, 0, y); g.globalAlpha = .3; g.fillStyle = dots.p; g.fillRect(0, 0, cv.width, cv.height - y); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  } else { g.globalAlpha = .2; g.fillStyle = '#8d8986'; g.fillRect(0, h - rim.bar, w, rim.bar); } g.globalAlpha = 1;
 }
 
 // ---------- tabs ----------
@@ -623,21 +643,21 @@ const newTree = net => { const h = net === true ? node('home', 'netz', 'NETZWERK
 function addTab(h, p = [h]) { const t = { id: ++tabId, home: h, path: p }; tabs.splice(tabs.indexOf(tab) + 1, 0, t); return t; }
 const newTab = () => goTab(addTab(newTree()));
 function goTab(t, still) { // still: der baum steht schon fertig da, etwa aus dem ebenenstapel
-  if (t === tab || closeAsk) return; cur().keep = null; token++; showNames(null); closeFind(true); marked.clear(); look(null); hover = null; drag = null; dying.clear(); dive = null;
+  if (t === tab || closeAsk) return; if (tab && !still) chime('tab'); cur().keep = null; token++; showNames(null); closeFind(true); marked.clear(); look(null); hover = null; drag = null; dying.clear(); dive = null;
   if (tab) Object.assign(tab, { home, path, cam: { ...cam } }); tab = t; ({ home, path } = t); if (t.cam) Object.assign(cam, t.cam); room = 0;
   if (!still) regrow();
   if (!home.kids.length) { Object.assign(cam, { x: 0, y: 0, z: .45, vx: 0, vy: 0, vz: 0 }); return open(home); }
   stretch(); aim(); if (!t.cam) Object.assign(cam, { x: cam.tx, y: cam.ty, vx: 0, vy: 0 }); cam.z = cam.tz * .8; if (still) Object.assign(cam, { x: cam.tx, y: cam.ty, z: cam.tz, vx: 0, vy: 0, vz: 0 }); hud(); return refresh();
 }
 function regrow() { // das geflecht baut sich von HOME bis zum offenen ast wieder auf
-  const s = performance.now(); path.forEach((p, d) => { p.wait = false; p.kids.forEach((k, i) => { k.grow = k.lit = 0; k.start = s + (path.includes(k) ? d * 90 : d * 90 + 70 + i * Math.min(16, 300 / p.kids.length)); }); }); home.start = s;
+  const s = performance.now(); path.forEach((p, d) => { p.wait = false; p.kids.forEach((k, i) => { k.grow = k.lit = 0; k.start = s + (path.includes(k) ? d * 90 : d * 90 + 70 + i * Math.min(16, 300 / p.kids.length)); }); }); home.start = s; typing(path.flatMap(p => p.kids));
 }
 function closeTab(t) { if (tabs.length < 2 || closeAsk) return; const i = tabs.indexOf(t); if (t === tab) goTab(tabs[i + 1] || tabs[i - 1]); tabs.splice(tabs.indexOf(t), 1); if (t.el) { t.el.classList.add('bye'); setTimeout(() => t.el.remove(), 300); } showTabs(); }
 function openTab(n, front) { // der ast bis zu diesem ordner wird in den neuen tab übernommen
   if (!n || (n.type !== 'dir' && n.type !== 'drive')) return; const at = path.indexOf(n), line = at >= 0 ? path.slice(0, at + 1) : [...path.slice(0, path.indexOf(n.parent) + 1), n], p = [];
   const twin = (o, par) => ({ ...o, parent: par, kids: [], open: 0, hub: 0, long: 0, lit: 0, wait: false });
   line.forEach((o, i) => { let c = i ? p[i - 1].kids.find(k => k.key === o.key) : twin(o, null); if (!c) p[i - 1].kids.push(c = twin(o, p[i - 1])); c.open = 1; p.push(c); if (i < line.length - 1) c.kids = o.kids.map(k => twin(k, c)); else { c.items = null; c.boxes = null; } });
-  const t = addTab(p[0], p); if (front) goTab(t); else showTabs();
+  const t = addTab(p[0], p); if (front) goTab(t); else { chime('tab'); showTabs(); }
 }
 
 // ---------- ordner unten rechts ----------
@@ -716,7 +736,7 @@ function showNames(n) {
 let plan = null, gap = 0, hand = [0, 0];
 const way = ([x, y]) => { const r = $('#names').getBoundingClientRect(); return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)); };
 function hoverTo(n) {
-  if (n === hover) return; hover = n; clearTimeout(nameT); plan = null;
+  if (n === hover) return; hover = n; if (n) chime('hover'); clearTimeout(nameT); plan = null;
   if (n?.type === 'group' && !n.open) { plan = () => { plan = null; if (hover === n && !drag?.on && !closeAsk) showNames(n); }; nameT = setTimeout(plan, listed ? 120 : 170); }
   else if (listed) { plan = () => { plan = null; showNames(null); }; nameT = setTimeout(plan, 450); }
 }
@@ -742,7 +762,7 @@ function needW(n) { // nur so breit wie der längste name
 const leftward = n => n.tx < 0; // die liste erscheint auf der seite, auf der die äste waren
 let leaving = null, sheetOf = null, sheetT = 0, rowSig = '';
 function toggleList(n) {
-  const id = listId(n); if (!asLists.delete(id)) asLists.add(id);
+  chime('tap'); const id = listId(n); if (!asLists.delete(id)) asLists.add(id);
   api.settings({ lists: [...asLists].slice(-300) }).catch(x => note(x.message)); open(n);
 }
 function twig(n, it) { n.keep = it.path; setKids(n, n.rows.filter(i => i.path === it.path).map(leaf)); stretch(); return n.kids[0]; }
@@ -808,11 +828,19 @@ function listKey(e) { // pfeile, enter und leertaste in der liste
   if (k === ' ') { e.preventDefault(); if (it) mark({ item: it }); return true; }
 }
 
+// dasselbe in listen, tafeln, suche und gemerkten ordnern: was mit … endet, läuft beim überfahren durch
+const CLIPPED = '.zeile b, .names button, .funde b, .funde small, #shorts .short span, #panel .bars b, #buffer p, #deck .titel, .reiter button'; let runner = null;
+addEventListener('pointerover', e => {
+  if (e.pointerType !== 'mouse' || calm) return; const host = e.target.closest?.('.zeile, .names button, .funde button, #shorts .short, #panel .bars span, #buffer p, #deck .titel, .reiter button'); if (host === runner?.host) return; if (runner) { for (const a of runner.on) a.cancel(); runner = null; } if (!host) return;
+  const on = [host, ...host.querySelectorAll('*')].filter(x => x.matches(CLIPPED)).map(x => [x, x.scrollWidth - x.clientWidth]).filter(([, over]) => over > 1).map(([x, over]) => { const go = Math.max(600, over / PACE * 1000), all = 2 * (REST * 1000 + go), a = REST * 1000 / all, b = go / all, at = (v, offset) => ({ textIndent: v + 'px', textOverflow: 'clip', offset, easing: 'ease-in-out' }); return x.animate([at(0, 0), at(0, a), at(-over - 1, a + b), at(-over - 1, 2 * a + b), at(0, 1)], { duration: all, iterations: Infinity }); });
+  runner = { host, on };
+}, true);
+
 // ---------- einstellungen ----------
 const night = matchMedia('(prefers-color-scheme: dark)');
 function paint() {
-  const dark = prefs.theme === 'DUNKEL' || (prefs.theme === 'WIE WINDOWS' && night.matches); document.documentElement.classList.toggle('nacht', dark);
-  ({ INK, PAPER, LINE, MAIN, RAY, HALO, FACE, RIM, BLANK, BACK, HAZE, GHOST, DEEP } = dark ? DUNKEL : HELL); DISC = shade(); frameLines(); document.querySelector('.player')?.ink?.(); api.night(dark).catch(() => {});
+  const dark = prefs.theme === 'DUNKEL' || (prefs.theme === 'WIE WINDOWS' && night.matches); document.documentElement.classList.toggle('nacht', dark); document.documentElement.classList.toggle('farb', !!prefs.tint);
+  ({ INK, PAPER, LINE, MAIN, RAY, HALO, FACE, RIM, BLANK, BACK, HAZE, GHOST, DEEP, TAG } = dark ? DUNKEL : HELL); DISC = shade(); frameLines(); document.querySelector('.player')?.ink?.(); api.night(dark).catch(() => {});
 }
 night.onchange = paint;
 // sprache setzen. beim wechsel bekommen alle geflechte neue schilder und neuen platzbedarf
@@ -823,6 +851,10 @@ function speak(again) {
   for (const p of tabs.flatMap(t => [t === tab ? path : t.path, ...(t.other ? [t.other.path] : [])])) { for (const n of [p[0], ...p.flatMap(n => n.kids)]) dress(n); for (const n of p) if (n.kids.length) spread(n); }
   const c = cur(); if (dirNode()) refresh(false); else if (c.type === 'group') { setKids(c, shape(c, c.items), true); stretch(); aim(); hud(); } else { stretch(); aim(); hud(); }
 }
+// farbfilter: gilt nur für die anzeige. große bilder und videos färbt die grafikkarte, vorschaubilder werden einmal eingefärbt
+function tint(on) { prefs.tint = on; document.documentElement.classList.toggle('farb', on); for (const b of document.querySelectorAll('.farbe')) b.setAttribute('aria-pressed', on); api.settings({ tint: on }).catch(x => note(x.message)); }
+function dye() { const b = el('button', 'farbe'); b.append(icon('M6 0A6 6 0 0 1 6 12A6 6 0 0 1 6 0ZM6 1.6A4.4 4.4 0 0 0 6 10.4Z')); b.title = T('Farbfilter'); b.setAttribute('aria-label', b.title); b.setAttribute('aria-pressed', !!prefs.tint); b.onclick = () => tint(!prefs.tint); return b; }
+const dyed = im => im.teal ||= stamp(im.naturalWidth, im.naturalHeight, q => { q.filter = 'url(#ton)'; q.drawImage(im, 0, 0); });
 function setup() {
   if (closeAsk || pile) return; const keep = p => { Object.assign(prefs, p); api.settings(p).catch(x => note(x.message)); };
   ask('EINSTELLUNGEN', box => {
@@ -831,8 +863,11 @@ function setup() {
       for (const v of names) { const x = el('button', '', T(v)); x.dataset.v = v; x.setAttribute('aria-pressed', v === on()); x.onclick = () => { act(v); for (const y of s.children) y.setAttribute('aria-pressed', y.dataset.v === on()); }; s.append(x); } r.append(l, s); b.append(r); };
     row('ANSICHT', 'Farben der Oberfläche', ['HELL', 'DUNKEL', 'WIE WINDOWS'], () => prefs.theme, v => { keep({ theme: v }); paint(); });
     row('TONBILD', 'Beim Abspielen von Ton und Video', ['RAHMEN', 'SCOPE', 'BEIDES', 'AUS'], () => prefs.tone, v => { keep({ tone: v }); if (sel) settle(); });
+    row('BEDIENTÖNE', 'Leise Signale beim Öffnen, Wechseln und Überfahren', ['AUS', 'LEISE', 'NORMAL'], () => prefs.sfx, v => { keep({ sfx: v }); chime('open'); });
     row('DOPPELKLICK', 'Auf Lieder und Videos: hier abspielen oder mit dem Windows-Programm öffnen', ['ABSPIELEN', 'ÖFFNEN'], () => prefs.dbl, v => keep({ dbl: v }));
     if (layered()) row('MAUSRAD', 'Automatisch: das Rad zoomt, ein Touchpad verschiebt', ['AUTOMATISCH', 'ZOOMEN'], () => prefs.wheel, v => keep({ wheel: v }));
+    row('FARBFILTER', 'Fotos und Videos mit leichtem Türkisstich, die Dateien bleiben, wie sie sind', ['AUS', 'AN'], () => prefs.tint ? 'AN' : 'AUS', v => tint(v === 'AN'));
+    row('GLITCH', 'Kurze Bildstörung ab und zu und beim Öffnen großer Ordner', ['AUS', 'AN'], () => prefs.glitch ? 'AN' : 'AUS', v => { keep({ glitch: v === 'AN' }); shock(); });
     row('SPRACHE', 'Language, 言語', ['WIE WINDOWS', 'DEUTSCH', 'ENGLISH', '日本語'], () => prefs.lang, v => { keep({ lang: v }); speak(true); closeAsk(null); setup(); });
     row('VERSTECKTE ORDNER UND DATEIEN', 'Erscheinen blass zwischen den anderen', ['AUS', 'AN'], () => prefs.hidden ? 'AN' : 'AUS', v => { if (prefs.hidden === (v === 'AN')) return; keep({ hidden: v === 'AN' }); for (const p of path) for (const k of p.kids) k.peek = k.sprigs = null; if (dirNode()) refresh(false); });
     if (layered()) row('EBENENWECHSEL', 'Direkt eintauchen oder beide Ebenen im Stapel zeigen', ['DIREKT', 'STAPEL'], () => prefs.hop, v => keep({ hop: v }));
@@ -960,14 +995,14 @@ function wholeScreen(box, m, dims, { first, veil, begin, before, grow, after }) 
     if (stage || !dims()[0]) return; const s = stage = { box, leave, moving: true, hold: el('div', box.classList.contains('player') ? 'platz player' : 'platz'), size: [outerWidth, outerHeight] };
     try {
       begin?.(); await before?.(); if (!box.isConnected) { stage = null; return; }
-      s.start = s.now = onScreen(of(m)); s.hold.style.width = box.offsetWidth + 'px'; s.hold.style.height = box.offsetHeight + 'px'; box.replaceWith(s.hold); box.classList.add('voll', 'geht'); document.body.append(box); // in einem zug, sonst setzt der ton aus
+      chime('grow'); s.start = s.now = onScreen(of(m)); s.hold.style.width = box.offsetWidth + 'px'; s.hold.style.height = box.offsetHeight + 'px'; box.replaceWith(s.hold); box.classList.add('voll', 'geht'); document.body.append(box); // in einem zug, sonst setzt der ton aus
       go(s, () => s.start, 1); follow(s); first.focus(); await fade('rgba(0,0,0,0)', '#000', 190).finished; s.dark = true; s.cam = { ...cam };
       await api.fullsoon(); if (api.android) await api.full(true); else { await document.documentElement.requestFullscreen(); await navigator.keyboard?.lock?.(['Escape']).catch(() => {}); } // esc soll erst den rückweg zeigen. android: keyboard.lock kehrt in der webview nie zurück
       await steady(() => innerHeight * zoom() > screen.height * .97); s.now = inside(s.now); grow?.(); await go(s, () => onScreen(fit()), 620); s.to = null; for (const e of [m, veil]) if (e) e.style.translate = e.style.scale = ''; box.classList.remove('geht'); s.moving = false; after();
     } catch (x) { s.to = null; if (stage === s) home(s); note(x.message); }
   }
   async function leave() {
-    const s = stage; if (!s || s.moving) return; s.moving = true; box.classList.add('geht'); await before?.(); s.now = onScreen(fit()); const back = go(s, () => inside(s.start), 460); follow(s); await back;
+    const s = stage; if (!s || s.moving) return; s.moving = true; chime('sink'); box.classList.add('geht'); await before?.(); s.now = onScreen(fit()); const back = go(s, () => inside(s.start), 460); follow(s); await back;
     if (api.android) await api.full(false).catch(() => {}); else if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); await steady(() => Math.abs(outerWidth - s.size[0]) < 3 && Math.abs(outerHeight - s.size[1]) < 3);
     Object.assign(cam, s.cam); s.dark = false; await raf(); await raf(); const f = fade('#000', 'rgba(0,0,0,0)', 240); if (s.hold.isConnected) go(s, () => onScreen(of(s.hold)), 200); await f.finished; s.to = null; home(s);
   }
@@ -1011,9 +1046,9 @@ function picture(it, ratio, doc) { // doc: eine akte mit mehreren seiten statt e
   const kick = () => { if (!raf) { if (performance.now() - last > 100) last = performance.now() - 7; raf = requestAnimationFrame(paint); } };
   let whole = null; let page = 0, pages = 1, wish = 0; const fetchAll = () => whole ??= (async () => { if (doc) return doc.image(page, 3400); const n = new Image(); n.crossOrigin = 'anonymous'; n.src = web ? dm('file', it) : dm('thumb', it, 2560); await n.decode(); return n; })().catch(() => null);
   const sharp = () => full ??= (async () => { const id = wish, n = await fetchAll(); if (!n || id !== wish) return; if (!box.isConnected) return; m.onload = m.onerror = null; m.src = n.src; await m.decode(); box.dataset.scharf = 1; })().catch(() => {}); // das ganze bild erst, wenn jemand genauer hinsieht
-  const still = () => { run++; clearTimeout(timer); fx = null; };
-  const enhance = async () => { const id = ++run; if (!calm && !fx) fx = { t0: performance.now() }; kick(); await sharp(); if (id !== run || !box.isConnected || !m.naturalWidth) return; Object.assign(v, to); if (!calm) try { fx = { edge: edges(), t0: performance.now(), len: stage ? 1150 : 850 }; } catch { fx = null; } kick(); };
-  const zoomTo = (z, px, py) => { if (!m.naturalWidth || !rough.width || stage?.moving) return; z = clamp(z, 1, most()); if (z < 1.02) z = 1; if (z === to.z) return; const closer = z > to.z, k = z / to.z; to.x = px - (px - to.x) * k; to.y = py - (py - to.y) * k; to.z = z; hold(to); still(); if (closer) { if (!calm) fx = { t0: performance.now() - (lay.hidden ? 0 : 200) }; sharp(); timer = setTimeout(enhance, 190); } kick(); };
+  const still = () => { cut('scan'); run++; clearTimeout(timer); fx = null; };
+  const enhance = async () => { const id = ++run; if (!calm && !fx) fx = { t0: performance.now() }; kick(); await sharp(); if (id !== run || !box.isConnected || !m.naturalWidth) return; Object.assign(v, to); if (!calm) try { fx = { edge: edges(), t0: performance.now(), len: stage ? 1150 : 850 }; chime('scan', fx.len); } catch { fx = null; } kick(); };
+  const zoomTo = (z, px, py) => { if (!m.naturalWidth || !rough.width || stage?.moving) return; z = clamp(z, 1, most()); if (z < 1.02) z = 1; if (z === to.z) return; const closer = z > to.z, k = z / to.z; to.x = px - (px - to.x) * k; to.y = py - (py - to.y) * k; to.z = z; hold(to); still(); notch(); if (closer) { if (!calm) fx = { t0: performance.now() - (lay.hidden ? 0 : 200) }; sharp(); timer = setTimeout(enhance, 190); } kick(); };
   const flat = async () => { still(); const far = to.z > 1; Object.assign(to, { z: 1, x: 0, y: 0 }); kick(); if (far) await wait(300); Object.assign(v, to); m.style.transform = ''; lay.hidden = true; };
   const wake = () => { box.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => box.classList.add('idle'), 2200); };
   const grow = wholeScreen(box, m, () => [m.naturalWidth, m.naturalHeight], { first: box, veil: lay, begin: fetchAll, before: flat, grow: () => { if (!calm && rough.width) { fx = { t0: performance.now(), ramp: 380 }; kick(); } }, after: () => { wake(); enhance(); } }); // schon beim wachsen zerfällt das bild in blöcke, die abtastzeile holt es zurück
@@ -1039,7 +1074,7 @@ function picture(it, ratio, doc) { // doc: eine akte mit mehreren seiten statt e
     box.turn = d => { const k = clamp(page + d, 0, pages - 1); if (k !== page && !stage?.moving) show(k); }; box.end = doc.end; box.classList.add('akte'); bar.hidden = true; bar.append(prev, nr, next); box.append(wait4, bar); doc.ready.then(d => { pages = d.pages; show(0); }, x => { if (!box.isConnected) return; doc.end(); box.replaceWith(el('p', '', T(warum(x)))); settle(); });
   }
   m.crossOrigin = 'anonymous'; m.draggable = false; if (doc) paged(); else { m.alt = it.name; m.onload = base; m.onerror = () => { if (!m.dataset.a && WEBPIC.test(ext(it))) { m.dataset.a = 1; m.src = dm('file', it); } else { box.remove(); settle(); } }; m.src = dm('thumb', it, 1024); }
-  go.append(icon(ICON.full)); go.title = T('Vollbild'); go.setAttribute('aria-label', go.title); go.onclick = grow; fact.textContent = '×1' + (1.1).toLocaleString(LOC)[1] + '0'; tag.append(el('b', '', 'ENHANCE'), fact, go); lay.hidden = true;
+  go.append(icon(ICON.full)); go.title = T('Vollbild'); go.setAttribute('aria-label', go.title); go.onclick = grow; fact.textContent = '×1' + (1.1).toLocaleString(LOC)[1] + '0'; tag.append(el('b', '', 'ENHANCE'), fact, ...(doc ? [] : [dye()]), go); lay.hidden = true;
   box.tabIndex = 0; box.title = T('Mausrad vergrößert, Ziehen verschiebt, Doppelklick füllt den Schirm'); box.style.aspectRatio = ratio; box.it = it; box.prepend(m, lay, tag); return box;
 }
 
@@ -1072,7 +1107,7 @@ function player(it, video) {
   m.onerror = () => { if (m.isConnected && m.hasAttribute('src')) { box.replaceChildren(el('p', '', T('Dieses Format spielt die Vorschau nicht ab. Mit ÖFFNEN startet dein eigenes Programm.'))); settle(); } };
   m.crossOrigin = 'anonymous'; m.preload = 'metadata'; m.volume = loud; m.src = dm('file', it); m.onvolumechange(); draw();
   const row = el('div', 'row'); row.append(play, time, quiet, vol); bar.append(seek, row); box.append(m, bar);
-  if (video) { const big = el('div', 'big'); big.append(icon(ICON.play)); box.insertBefore(big, bar); const full = wholeScreen(box, m, () => [m.videoWidth, m.videoHeight], { first: play, after: wake }); row.append(btn(ICON.full, 'Vollbild', full)); m.onclick = toggle; m.ondblclick = full; }
+  if (video) { const big = el('div', 'big'); big.append(icon(ICON.play)); box.insertBefore(big, bar); const full = wholeScreen(box, m, () => [m.videoWidth, m.videoHeight], { first: play, after: wake }); row.append(dye(), btn(ICON.full, 'Vollbild', full)); m.onclick = toggle; m.ondblclick = full; }
   box.onpointermove = wake; box.onkeydown = e => { if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); e.stopPropagation(); toggle(); } }; return box;
 }
 // was läuft, läuft beim weiterstöbern unten rechts weiter. es ist immer dasselbe element, darum setzt der ton nicht aus
@@ -1086,7 +1121,7 @@ function park(box) {
 }
 function look(n) {
   if (stage) { stage.next = n; return; } // auf dem vollen schirm bleibt die tafel, wie sie ist
-  const p = $('#panel'), change = n !== sel; sel = n; const was = p.querySelector('.player'), old = p.querySelector('.bild, .blatt'), shot = old && n?.item && old.it.path === n.item.path && old.it.mtime === n.item.mtime ? old : null; let same = null;
+  const p = $('#panel'), change = n !== sel; if (n ? n.item?.path !== sel?.item?.path : sel) chime(n ? 'file' : 'shut'); sel = n; const was = p.querySelector('.player'), old = p.querySelector('.bild, .blatt'), shot = old && n?.item && old.it.path === n.item.path && old.it.mtime === n.item.mtime ? old : null; let same = null;
   if (old?.end) queueMicrotask(() => { if (!old.isConnected) old.end(); });
   if (was) { if (n?.item?.path === was.it.path) same = was; else if (was.m.paused || was.m.ended) hush(was.m); else park(was); } if (deck && n?.item?.path === deck.it.path) { same = deck.box; deck = null; $('#deck').hidden = true; }
   const list = [...marked.values()];
@@ -1134,7 +1169,7 @@ async function put(mode, list, dest) {
   const show = setTimeout(() => { G.hidden = false; anim(G, [{ transform: 'scale(.4)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 500 }); }, 200);
   let r, err; try { r = await api.drop({ sources: list.map(i => i.path), dest, mode }); } catch (e) { err = e; }
   clearTimeout(show); if (!G.hidden && !err) { big.textContent = r.cancelled ? big.textContent : '100'; v.style.strokeDasharray = r.cancelled ? v.style.strokeDasharray : '100 0'; await wait(350); } G.hidden = true; busy = false;
-  if (err) note(err.message); else { note(r.cancelled ? 'Abgebrochen. Fertige Kopien bleiben liegen.' : T(`{0} ${list.length === 1 ? 'Objekt' : 'Objekte'} ${mode === 'copy' ? 'kopiert' : 'verschoben'}`, list.length) + (r.skipped ? T(', {0} Verknüpfungen übersprungen', r.skipped) : '')); if (list === buffer) buffer = null; }
+  chime(err ? 'fail' : r.cancelled ? 'shut' : 'done'); if (err) note(err.message); else { note(r.cancelled ? 'Abgebrochen. Fertige Kopien bleiben liegen.' : T(`{0} ${list.length === 1 ? 'Objekt' : 'Objekte'} ${mode === 'copy' ? 'kopiert' : 'verschoben'}`, list.length) + (r.skipped ? T(', {0} Verknüpfungen übersprungen', r.skipped) : '')); if (list === buffer) buffer = null; }
   await refresh(); hud();
 }
 api.onprogress(p => { if (!busy) return; const q = p.total ? Math.floor(p.done / p.total * 100) : 100; $('#gauge b').textContent = q; $('#gauge i').textContent = p.name; $('#gauge .v').style.strokeDasharray = `${q} 100`; });
@@ -1142,9 +1177,9 @@ $('#gauge button').onclick = () => api.cancel();
 
 let closeAsk = null;
 function ask(tab, fill, choices, x) { // x: mit kreuz oben rechts
-  const o = $('#ask'); closeAsk?.(null);
+  const o = $('#ask'); closeAsk?.(null); chime('ask');
   return new Promise(res => {
-    const { f, b } = tafel(tab), t = el('div', 'tafel'); const done = v => { closeAsk = null; o.hidden = true; res(v); }; closeAsk = done; fill(b, done);
+    const { f, b } = tafel(tab), t = el('div', 'tafel'); const done = v => { chime('shut'); closeAsk = null; o.hidden = true; res(v); }; closeAsk = done; fill(b, done);
     const a = el('div', 'acts'); choices.forEach(([l, fn], i) => { const x = el('button', i ? '' : 'main', T(l)); x.onclick = () => fn ? fn(done) : done(l); a.append(x); }); b.append(a);
     t.append(f); if (x) { const k = el('button', 'kreuz', '×'); k.title = T('Schließen'); k.setAttribute('aria-label', k.title); k.onclick = () => done(null); t.append(k); } o.replaceChildren(t); o.hidden = false; anim(t, [{ clipPath: 'inset(-20px 100% 90% -20px)' }, { clipPath: 'inset(-20px -20px 88% -20px)', offset: .4 }, { clipPath: 'inset(-20px)' }], { duration: 620 });
     (b.querySelector('input') || a.firstChild).focus();
@@ -1152,7 +1187,7 @@ function ask(tab, fill, choices, x) { // x: mit kreuz oben rechts
 }
 function askName(tab, value, run) {
   const i = el('input'), er = el('p', 'err'); i.value = value; i.spellcheck = false;
-  const send = async d => { try { d(await run(i.value)); } catch (e) { er.textContent = T(e.message); } };
+  const send = async d => { try { d(await run(i.value)); } catch (e) { chime('fail'); er.textContent = T(e.message); } };
   return ask(tab, (b, d) => { b.append(i, er); i.onkeydown = e => { if (e.key === 'Enter') send(d); }; setTimeout(() => { const k = value.lastIndexOf('.'); i.setSelectionRange(0, k > 0 ? k : value.length); }); }, [['OK', send], ['ABBRECHEN', d => d(null)]]);
 }
 async function newFolder() { const d = dirNode(), p = await askName('NEUER ORDNER', T('Neuer Ordner'), name => api.mkdir({ dir: d.item.path, name })); if (p) refresh(); }
@@ -1164,7 +1199,7 @@ async function remove(list) {
   const ps = list.map(i => i.path); ps.forEach(p => pretend.add(p)); marked.clear(); look(null); await refresh(false); aim();
   note(T('{0} ausgeblendet, nichts wurde gelöscht.', ps.length), 'ZURÜCKHOLEN', () => { ps.forEach(p => pretend.delete(p)); refresh(false); });
 }
-let noteT; function note(t, l, f) { const n = $('#note'); n.replaceChildren(TEXTE[t] ? T(t) : t); if (l) { const b = el('button', '', T(l)); b.onclick = () => { n.classList.remove('on'); f(); }; n.append(b); } n.classList.add('on'); anim(n, [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'polygon(0 0, calc(100% - 13px) 0, 100% 100%, 0 100%)' }], { duration: 300, easing: 'steps(8)' }); clearTimeout(noteT); noteT = setTimeout(() => n.classList.remove('on'), l ? 7000 : 3600); }
+let noteT; function note(t, l, f) { chime('note'); const n = $('#note'); n.replaceChildren(TEXTE[t] ? T(t) : t); if (l) { const b = el('button', '', T(l)); b.onclick = () => { n.classList.remove('on'); f(); }; n.append(b); } n.classList.add('on'); anim(n, [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'polygon(0 0, calc(100% - 13px) 0, 100% 100%, 0 100%)' }], { duration: 300, easing: 'steps(8)' }); clearTimeout(noteT); noteT = setTimeout(() => n.classList.remove('on'), l ? 7000 : 3600); }
 
 // das feld filtert den offenen ast sofort, darunter erscheinen treffer aus allen unterordnern. auf HOME gilt die suche allen laufwerken
 const hunt = { id: 0, list: [], at: -1, done: true, base: '', t: 0, seen: 0, fresh: false };
@@ -1269,7 +1304,7 @@ let emptyAt = 0;
 function emptied(d) { // klick ins leere geht eine stufe zurück. was offen darüber liegt, geht zuerst zu. ein doppelklick zählt einmal
   if (!d.touch && (d.popped || performance.now() - emptyAt < 260)) return; emptyAt = performance.now(); if ($('#find').value) return closeFind(); back();
 }
-function mark(n) { const p = n.item.path; marked.has(p) ? marked.delete(p) : marked.set(p, n.item); look(null); settle(); }
+function mark(n) { chime('tap'); const p = n.item.path; marked.has(p) ? marked.delete(p) : marked.set(p, n.item); look(null); settle(); }
 cv.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
 cv.addEventListener('auxclick', e => { if (e.button === 1) openTab(pick(...spot(e))); }); // mittlere taste: im hintergrund öffnen
 cv.addEventListener('dblclick', e => { if (touched()) return; if (tap && !e.ctrlKey && sel === tap.n) launch(tap.n.item); tap = null; });
@@ -1324,10 +1359,11 @@ addEventListener('keydown', e => {
 api.onback(() => { if (!closeAsk) back(); });
 window.fpIdle = () => path.length < 2 && !sel && !marked.size && !closeAsk && !stage && !$('#find').value && !document.fullscreenElement; // android: nichts mehr zurückzunehmen, die zurück-taste schickt die app in den hintergrund
 api.onchanged(p => { if (!busy && !drag && !closeAsk && dirNode()?.item.path === p) refresh(); });
+navigator.windowControlsOverlay?.addEventListener('geometrychange', () => { if (home) frameLines(); });
 new ResizeObserver(() => { frameLines(); if (home) { showList(); aim(); showTabs(); } }).observe(cv);
 
 (async () => {
   await document.fonts.load(`600 14px ${FONT}`).catch(() => {});
-  const s = await api.settings().catch(() => null) || {}; shorts = s.shortcuts || null; prefs = { hidden: !!s.hidden, theme: ['DUNKEL', 'WIE WINDOWS'].includes(s.theme) ? s.theme : 'HELL', lang: ['DEUTSCH', 'ENGLISH', '日本語'].includes(s.lang) ? s.lang : 'WIE WINDOWS', tone: ['SCOPE', 'BEIDES', 'AUS'].includes(s.tone) ? s.tone : 'RAHMEN', dbl: s.dbl === 'ÖFFNEN' ? s.dbl : 'ABSPIELEN', flow: s.flow !== false, hop: s.hop === 'STAPEL' ? s.hop : 'DIREKT', wheel: s.wheel === 'ZOOMEN' ? s.wheel : 'AUTOMATISCH', far: ['KLEIN', 'AUS'].includes(s.far) ? s.far : 'GROSS' }; speak(); for (const l of s.lists || []) asLists.add(l); home = newTree(); home.start = performance.now() + 120; path = [home]; tab = addTab(home); tab.front = true; paint(); hud(); requestAnimationFrame(frame);
+  const s = await api.settings().catch(() => null) || {}; shorts = s.shortcuts || null; prefs = { hidden: !!s.hidden, theme: ['DUNKEL', 'WIE WINDOWS'].includes(s.theme) ? s.theme : 'HELL', lang: ['DEUTSCH', 'ENGLISH', '日本語'].includes(s.lang) ? s.lang : 'WIE WINDOWS', tone: ['SCOPE', 'BEIDES', 'AUS'].includes(s.tone) ? s.tone : 'RAHMEN', dbl: s.dbl === 'ÖFFNEN' ? s.dbl : 'ABSPIELEN', sfx: ['AUS', 'LEISE'].includes(s.sfx) ? s.sfx : 'NORMAL', tint: !!s.tint, glitch: !!s.glitch, flow: s.flow !== false, hop: s.hop === 'STAPEL' ? s.hop : 'DIREKT', wheel: s.wheel === 'ZOOMEN' ? s.wheel : 'AUTOMATISCH', far: ['KLEIN', 'AUS'].includes(s.far) ? s.far : 'GROSS' }; speak(); for (const l of s.lists || []) asLists.add(l); home = newTree(); home.start = performance.now() + 120; path = [home]; tab = addTab(home); tab.front = true; paint(); hud(); requestAnimationFrame(frame);
   await open(home); cam.z = cam.tz * .72; if (layered()) { setTimeout(() => fetchNet().catch(() => {}), 900); setTimeout(beat, 1200); }
 })();

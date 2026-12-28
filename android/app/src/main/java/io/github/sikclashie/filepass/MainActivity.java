@@ -191,7 +191,7 @@ public class MainActivity extends Activity {
     }
 
     void nacht(boolean dunkel) {
-        int c = Color.parseColor(dunkel ? "#060607" : "#16181c");
+        int c = Color.parseColor(dunkel ? "#041a20" : "#16181c");
         getWindow().setStatusBarColor(c);
         getWindow().setNavigationBarColor(c);
         wurzel.setBackgroundColor(c);
