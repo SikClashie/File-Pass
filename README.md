@@ -8,6 +8,10 @@
 
 The Linux and Android downloads are untested builds · [All releases](https://github.com/SikClashie/File-Pass/releases)
 
+[![Watch the one minute video: File-Pass, a file browser with a Psycho-Pass inspired interface](docs/video.png)](https://www.youtube.com/watch?v=f4w5UcKLhew)
+
+**▶ [Watch the one minute video on YouTube](https://www.youtube.com/watch?v=f4w5UcKLhew)**
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/title-dark.png">
   <img src="docs/title.png" alt="File-Pass in the center, with its features as branches around it">
